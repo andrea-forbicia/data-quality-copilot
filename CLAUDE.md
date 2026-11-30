@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 0 - Setup
-- **Last completed step:** 0.6
-- **Next step:** 0.7
+- **Last completed step:** 0.7
+- **Next step:** 0.8
 - **Open notes:** none
 
 ## How to work with me
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars or DuckDB | to decide (phase 0) |
-| LLM | Ollama, 2-3 models to compare | to decide (phase 0) |
+| LLM | Ollama 0.40.19 (CUDA), 2-3 models to compare | models to decide (phase 0) |
 | LLM client | `ollama` Python library or direct HTTP API | to decide (phase 2) |
 | Validation | Pydantic v2 | decided |
 | API | FastAPI | decided |
