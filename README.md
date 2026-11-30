@@ -19,7 +19,7 @@ The LLM never executes code. It can only propose rules from a fixed catalog (`no
 
 ## Stack
 
-Python 3.11+, Ollama, Pydantic v2, FastAPI, Docker, pytest, ruff, black, GitHub Actions.
+Python 3.12, uv, Ollama, Pydantic v2, FastAPI, Docker, pytest, ruff, black, GitHub Actions.
 
 ## Getting started
 

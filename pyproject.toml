@@ -1,0 +1,16 @@
+[project]
+name = "data-quality-copilot"
+version = "0.1.0"
+description = "LLM-powered assistant that profiles datasets, suggests data quality rules as validated structured output, runs them and explains anomalies."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Andrea Forbicia" }]
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "dq_copilot"
