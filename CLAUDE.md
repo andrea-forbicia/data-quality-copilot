@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 0 - Setup
-- **Last completed step:** 0.2
-- **Next step:** 0.3
+- **Last completed step:** 0.3
+- **Next step:** 0.4
 - **Open notes:** none
 
 ## How to work with me
@@ -50,7 +50,7 @@ The project is first of all a **learning** exercise: in an interview I must be a
 ## Development machine
 
 - **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM, NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
-- **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environments.
+- **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environment managed by uv.
 - **Models:** pick models that fit entirely in 16 GB of VRAM (roughly up to 12-14 billion quantized parameters) and that support tool calling in Ollama.
 - **Watch out for:** LF line endings (`.gitattributes`); project and data on the WSL2 filesystem, not under `C:\`.
 
@@ -60,7 +60,8 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 
 | Component | Tool | Status |
 | --- | --- | --- |
-| Language | Python 3.11+ | decided |
+| Language | Python 3.12 | decided |
+| Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars or DuckDB | to decide (phase 0) |
 | LLM | Ollama, 2-3 models to compare | to decide (phase 0) |
 | LLM client | `ollama` Python library or direct HTTP API | to decide (phase 2) |
