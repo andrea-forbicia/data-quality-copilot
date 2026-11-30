@@ -15,7 +15,7 @@ Result: a tidy repository with green CI and the initial decisions written down.
 - [x] 0.3 Set up the environment in WSL2: Python 3.11 or later, `.venv`, `pyproject.toml`.
 - [x] 0.4 Configure pre-commit (ruff, black).
 - [x] 0.5 Create the `Makefile` with the targets listed in `CLAUDE.md`.
-- [ ] 0.6 First GitHub Action running lint and tests.
+- [x] 0.6 First GitHub Action running lint and tests.
 - [ ] 0.7 Install Ollama in WSL2 and check that it uses the GPU.
 - [ ] 0.8 Initial decisions, to be recorded in `docs/decisions.md`:
   - [ ] 0.8.1 Polars or DuckDB for profiling and rule execution.

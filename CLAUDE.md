@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 0 - Setup
-- **Last completed step:** 0.5
-- **Next step:** 0.6
+- **Last completed step:** 0.6
+- **Next step:** 0.7
 - **Open notes:** none
 
 ## How to work with me
