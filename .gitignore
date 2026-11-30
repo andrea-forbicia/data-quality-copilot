@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Windows Mark of the Web files (created when copying downloads into WSL)
+*:Zone.Identifier

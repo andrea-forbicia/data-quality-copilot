@@ -1,2 +1,30 @@
-# data-quality-copilot
-LLM-powered assistant that profiles datasets, suggests data quality rules as validated structured output, runs them, and explains anomalies. Local-first with Ollama, tool calling and an evaluation suite.
+# Data Quality Copilot
+
+An LLM-powered assistant that profiles a dataset, proposes data quality rules as validated structured output, runs them and explains the anomalies it finds. It runs fully locally with [Ollama](https://ollama.com).
+
+> **Status:** work in progress (phase 0, setup). See [`docs/roadmap.md`](docs/roadmap.md).
+
+## How it works
+
+```
+dataset (CSV / Parquet / DuckDB)
+  → profiling
+  → LLM with tool calling
+  → JSON rules validated with Pydantic
+  → rule execution
+  → report with explained anomalies
+```
+
+The LLM never executes code. It can only propose rules from a fixed catalog (`not_null`, `unique`, `range`, `allowed_values`, `regex`, `type`, `row_count`), and every response is validated against a Pydantic schema before anything runs. Every LLM call is logged, and an evaluation suite measures how many injected errors the proposed rules catch across different models.
+
+## Stack
+
+Python 3.11+, Ollama, Pydantic v2, FastAPI, Docker, pytest, ruff, black, GitHub Actions.
+
+## Getting started
+
+Setup instructions will be added once the project skeleton is in place.
+
+## License
+
+[MIT](LICENSE)

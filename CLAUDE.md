@@ -1,0 +1,134 @@
+# CLAUDE.md
+
+Instructions for Claude Code in this repository. This file holds only what applies to every session; phases and checklists live in `docs/roadmap.md`.
+
+## Project
+
+**Data Quality Copilot:** an LLM-based assistant that analyzes a dataset, proposes data quality rules as structured output, runs them and explains the anomalies it finds. It is a small portfolio project for AI Engineer / Data & AI Engineer interviews.
+
+Flow: dataset (CSV, Parquet or DuckDB table) → profiling → LLM with tool calling → JSON rules validated with Pydantic → rule execution → report with explained anomalies → evaluation on datasets with known errors.
+
+Skills to demonstrate: validated structured output, tool calling, evaluation and model comparison, guardrails, observability, containerized API.
+
+## Current status
+
+Update this section at the end of every session.
+
+- **Current phase:** 0 - Setup
+- **Last completed step:** none
+- **Next step:** 0.1
+- **Open notes:** none
+
+## How to work with me
+
+The project is first of all a **learning** exercise: in an interview I must be able to explain every part and every choice without looking at the code.
+
+1. **One phase and one step at a time**, in the order of `docs/roadmap.md`. Read only the current phase.
+2. **Before each phase:** explain the new concepts in a few lines, point me to the official documentation to read (20-30 minutes at most) and flag the open choices.
+3. **Technical choices:** propose two options with pros and cons and wait for my decision. I record it in `docs/decisions.md`.
+4. **Review:** check correctness, readability, tests and edge cases, and explain the reason behind every remark.
+5. **After each step:** tests and lint green, box ticked in `docs/roadmap.md`, commit.
+6. Do not add features outside the roadmap and do not invent commands, results or numbers. Real numbers go in `docs/metrics.md`; the README and the CV contain only measured values.
+
+## Constraints
+
+- **Zero cost, fully local.** LLMs run with Ollama, no paid APIs.
+- **Public or synthetic data only.** No customer, employer or personal data.
+- **The LLM does not execute code.** It proposes rules only from a fixed catalog of types (see below). The code that runs them is mine and never derives from LLM-generated text: no `eval`, `exec`, or generated SQL executed without validation.
+- **Output is always validated.** Every LLM response goes through a Pydantic model; if invalid, it is retried up to a maximum number of attempts and then the error is logged.
+- **Every LLM call is logged** (model, prompt, response, latency, tokens, validation outcome) in a JSONL log.
+- **No secrets in the repository.** Only environment variables and a git-ignored `.env`, with a `.env.example`.
+- **Reproducible.** Anyone who clones the repository can run everything with the commands in the README.
+
+## Actions that require my explicit confirmation
+
+- Deleting datasets, evaluation results or logs.
+- Downloading Ollama models larger than 10 GB.
+- `git push --force`, history rewrites, branch deletion.
+- Using paid services or APIs.
+
+## Development machine
+
+- **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM, NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
+- **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environments.
+- **Models:** pick models that fit entirely in 16 GB of VRAM (roughly up to 12-14 billion quantized parameters) and that support tool calling in Ollama.
+- **Watch out for:** LF line endings (`.gitattributes`); project and data on the WSL2 filesystem, not under `C:\`.
+
+## Stack
+
+Once a choice is made, replace the alternatives with the chosen tool and its version.
+
+| Component | Tool | Status |
+| --- | --- | --- |
+| Language | Python 3.11+ | decided |
+| Profiling and rule execution | Polars or DuckDB | to decide (phase 0) |
+| LLM | Ollama, 2-3 models to compare | to decide (phase 0) |
+| LLM client | `ollama` Python library or direct HTTP API | to decide (phase 2) |
+| Validation | Pydantic v2 | decided |
+| API | FastAPI | decided |
+| Container | Docker, Docker Compose | decided |
+| Tests | pytest | decided |
+| Code quality | ruff, black, pre-commit | decided |
+| CI | GitHub Actions | decided |
+
+No LLM frameworks (LangChain, LlamaIndex) in the main version: the goal is to understand what happens underneath.
+
+## Rule catalog
+
+The LLM may propose only these rule types, each with its parameters validated by Pydantic:
+
+- `not_null`: the column has no null values (with an optional percentage threshold)
+- `unique`: values are unique
+- `range`: value between a minimum and a maximum
+- `allowed_values`: value from an allowed list
+- `regex`: value matches a regular expression
+- `type`: expected data type
+- `row_count`: number of rows within a range
+
+Add a new type only after discussing it with me.
+
+## Conventions
+
+- **Language:** everything in the repository is in English: code, comments, commits, README, documentation, learning notes and interview notes. Communicate with me in Italian.
+- **Python:** ruff and black, type hints on public functions, `logging` instead of `print`.
+- **Tests:** pytest; every new module has at least one test. Unit tests never call the LLM: they use recorded or fake responses. Real calls live only in the evaluation suite.
+- **Prompts:** in separate files under `prompts/`, versioned, never written inside the code.
+- **Commits:** small, in the `type: description` format (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`).
+- **Branches and PRs:** one branch per feature and a pull request with a description, even when working alone.
+- **Configuration:** no hard-coded values (model, Ollama URL, max attempts); dependencies with pinned versions.
+
+## Commands
+
+To be replaced with the real commands as soon as they exist (phase 0). Planned `Makefile` targets:
+
+- `make setup`: create the environment and install dependencies
+- `make lint`: ruff and black in check mode
+- `make test`: unit tests, no LLM calls
+- `make eval`: evaluation suite with real LLM calls
+- `make api`: run the API locally
+- Single test: `pytest tests/path/test_file.py::test_name`
+
+## Repository layout
+
+```
+src/dq_copilot/
+  profiling/   dataset profile
+  rules/       Pydantic rule models and execution
+  llm/         client, tool calling, retries, call logging
+  report/      anomaly report
+  api/         FastAPI
+prompts/       versioned prompts
+eval/          datasets with injected errors, evaluation scripts and results
+tests/
+docs/          reference documents (see below)
+```
+
+## Reference documents
+
+Read only when needed.
+
+- `docs/roadmap.md`: phases, steps and checklists. Read only the current phase.
+- `docs/decisions.md`: technical choices with rationale and rejected alternatives.
+- `docs/metrics.md`: real measured numbers.
+- `docs/learning/phase-N.md`: my notes for each phase.
+- `docs/interview.md`: interview questions and prepared answers.
