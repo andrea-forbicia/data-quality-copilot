@@ -23,7 +23,15 @@ Python 3.12, uv, Ollama, Pydantic v2, FastAPI, Docker, pytest, ruff, black, GitH
 
 ## Getting started
 
-Setup instructions will be added once the project skeleton is in place.
+Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2).
+
+```bash
+make setup   # create .venv, install dependencies and git hooks
+make lint    # ruff + black checks
+make test    # unit tests
+```
+
+Run `make` to list all targets.
 
 ## License
 

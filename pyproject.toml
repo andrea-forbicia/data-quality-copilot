@@ -19,6 +19,7 @@ module-name = "dq_copilot"
 dev = [
     "black==26.10.1",
     "pre-commit==4.7.0",
+    "pytest==9.2.0",
     "ruff==0.17.6",
 ]
 
@@ -33,3 +34,6 @@ target-version = "py312"
 [tool.ruff.lint]
 # E/W: pycodestyle, F: pyflakes, I: isort, B: bugbear, UP: pyupgrade
 select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

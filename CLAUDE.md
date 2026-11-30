@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 0 - Setup
-- **Last completed step:** 0.4
-- **Next step:** 0.5
+- **Last completed step:** 0.5
+- **Next step:** 0.6
 - **Open notes:** none
 
 ## How to work with me
@@ -100,14 +100,14 @@ Add a new type only after discussing it with me.
 
 ## Commands
 
-To be replaced with the real commands as soon as they exist (phase 0). Planned `Makefile` targets:
+`Makefile` targets (run `make` alone to list them):
 
-- `make setup`: create the environment and install dependencies
+- `make setup`: `uv sync` and install the pre-commit hooks
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
-- `make eval`: evaluation suite with real LLM calls
-- `make api`: run the API locally
-- Single test: `pytest tests/path/test_file.py::test_name`
+- `make eval`: evaluation suite with real LLM calls (not implemented yet, phase 4)
+- `make api`: run the API locally (not implemented yet, phase 5)
+- Single test: `uv run pytest tests/path/test_file.py::test_name`
 
 ## Repository layout
 
