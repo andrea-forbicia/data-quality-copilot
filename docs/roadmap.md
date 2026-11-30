@@ -10,8 +10,8 @@ Priority: phases 0-4 make up the minimum presentable project; phase 5 completes 
 Result: a tidy repository with green CI and the initial decisions written down.
 
 **Build**
-- [ ] 0.1 Create the GitHub repository with a README, a license (e.g. MIT), a Python `.gitignore` and a `.gitattributes` enforcing LF line endings.
-- [ ] 0.2 Create the folder structure described in `CLAUDE.md`.
+- [x] 0.1 Create the GitHub repository with a README, a license (e.g. MIT), a Python `.gitignore` and a `.gitattributes` enforcing LF line endings.
+- [x] 0.2 Create the folder structure described in `CLAUDE.md`.
 - [ ] 0.3 Set up the environment in WSL2: Python 3.11 or later, `.venv`, `pyproject.toml`.
 - [ ] 0.4 Configure pre-commit (ruff, black).
 - [ ] 0.5 Create the `Makefile` with the targets listed in `CLAUDE.md`.
