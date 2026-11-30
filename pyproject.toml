@@ -14,3 +14,22 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "dq_copilot"
+
+[dependency-groups]
+dev = [
+    "black==26.10.1",
+    "pre-commit==4.7.0",
+    "ruff==0.17.6",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: isort, B: bugbear, UP: pyupgrade
+select = ["E", "W", "F", "I", "B", "UP"]

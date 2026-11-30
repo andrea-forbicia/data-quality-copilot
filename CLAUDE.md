@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 0 - Setup
-- **Last completed step:** 0.3
-- **Next step:** 0.4
+- **Last completed step:** 0.4
+- **Next step:** 0.5
 - **Open notes:** none
 
 ## How to work with me
@@ -69,7 +69,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | API | FastAPI | decided |
 | Container | Docker, Docker Compose | decided |
 | Tests | pytest | decided |
-| Code quality | ruff, black, pre-commit | decided |
+| Code quality | ruff 0.17.6 (lint), black 26.10.1 (format), pre-commit 4.7.0 | decided |
 | CI | GitHub Actions | decided |
 
 No LLM frameworks (LangChain, LlamaIndex) in the main version: the goal is to understand what happens underneath.
