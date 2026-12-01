@@ -1,0 +1,25 @@
+# Public datasets used for development and evaluation (see docs/decisions.md, D5 and D6).
+# Download with `make data`; files land in data/raw/<name>/ (git-ignored).
+# Each file is checked against its SHA-256 so everyone works on identical data.
+
+[online_retail]
+url = "https://archive.ics.uci.edu/static/public/352/online+retail.zip"
+filename = "online_retail.zip"
+sha256 = "f5385cbb54bbebf7196389109c6b0621faab0c304e3702548165e71c84aede8b"
+license = "CC BY 4.0"
+homepage = "https://archive.ics.uci.edu/dataset/352/online+retail"
+
+[adult]
+url = "https://archive.ics.uci.edu/static/public/2/adult.zip"
+filename = "adult.zip"
+sha256 = "7537312dd56c2b98035880805ce99e68183a30ee468aa5329d6df0fbb3cc21bb"
+license = "CC BY 4.0"
+homepage = "https://archive.ics.uci.edu/dataset/2/adult"
+
+[penguins]
+# Pinned to a commit so the file (and its checksum) cannot change under us.
+url = "https://raw.githubusercontent.com/allisonhorst/palmerpenguins/156daa4301838d9fdcc5b018b29b9149bf975552/inst/extdata/penguins.csv"
+filename = "penguins.csv"
+sha256 = "f204db2c753b0937caac3cb35258562c14f073e4bbc76be24b4c51ce22767a93"
+license = "CC0"
+homepage = "https://allisonhorst.github.io/palmerpenguins/"

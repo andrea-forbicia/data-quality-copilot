@@ -224,3 +224,6 @@ __marimo__/
 
 # Windows Mark of the Web files (created when copying downloads into WSL)
 *:Zone.Identifier
+
+# Downloaded datasets (fetched with `make data`)
+data/raw/
