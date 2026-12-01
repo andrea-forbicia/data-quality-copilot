@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {"rule": "row_count", "min": 500000, "max": 600000},
+    {"rule": "type", "column": "InvoiceDate", "expected": "datetime"},
+    {"rule": "type", "column": "CustomerID", "expected": "integer"},
+    {"rule": "not_null", "column": "CustomerID", "max_null_pct": 5},
+    {"rule": "not_null", "column": "Description", "max_null_pct": 1},
+    {"rule": "range", "column": "Quantity", "min": 1},
+    {"rule": "range", "column": "UnitPrice", "min": 0},
+    {"rule": "range", "column": "InvoiceDate", "min": "2010-12-01", "max": "2011-12-31"},
+    {"rule": "regex", "column": "InvoiceNo", "pattern": "[0-9]{6}"}
+  ]
+}
