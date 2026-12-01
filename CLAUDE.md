@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 1 - Profiling and rule engine (no AI)
-- **Last completed step:** 1.2
-- **Next step:** 1.3
+- **Last completed step:** 1.3
+- **Next step:** 1.4
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
@@ -120,6 +120,7 @@ src/dq_copilot/
   llm/         client, tool calling, retries, call logging
   report/      anomaly report
   api/         FastAPI
+  logical_types.py  logical types shared by profile, LLM view and type rule
   datasets.py  download and verify the public datasets, convert Excel to Parquet
 data/
   sources.toml dataset manifest: URL, SHA-256, license

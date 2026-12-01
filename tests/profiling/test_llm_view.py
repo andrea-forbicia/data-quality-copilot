@@ -23,7 +23,7 @@ def test_percentage_is_rounded_and_type_simplified() -> None:
     (column,) = view_of(df)["columns"]
 
     assert column["null_pct"] == 33.33
-    assert column["type"] == "Datetime"
+    assert column["type"] == "datetime"
     assert column["min"] == "2010-12-01T08:26:00"
 
 
@@ -48,7 +48,7 @@ def test_empty_fields_are_omitted() -> None:
         "columns"
     ]
 
-    assert column == {"name": "c", "type": "String", "null_pct": 100.0, "distinct": 0}
+    assert column == {"name": "c", "type": "string", "null_pct": 100.0, "distinct": 0}
 
 
 def test_full_profile_keeps_exact_values() -> None:

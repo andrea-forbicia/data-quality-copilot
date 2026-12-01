@@ -12,6 +12,8 @@ from pathlib import Path
 import polars as pl
 from pydantic import BaseModel, ConfigDict
 
+from dq_copilot.logical_types import LogicalType, logical_type
+
 DEFAULT_TOP_K = 5
 DEFAULT_EXAMPLES = 3
 
@@ -35,6 +37,7 @@ class ColumnProfile(BaseModel):
 
     name: str
     dtype: str
+    logical_type: LogicalType | None
     null_count: int
     null_pct: float
     distinct_count: int
@@ -112,6 +115,7 @@ def profile_column(
     return ColumnProfile(
         name=series.name,
         dtype=str(dtype),
+        logical_type=logical_type(dtype),
         null_count=null_count,
         null_pct=100 * null_count / rows if rows else 0.0,
         distinct_count=values.n_unique(),
