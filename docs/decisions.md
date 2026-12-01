@@ -117,7 +117,7 @@ Sizes are as listed on the Ollama library pages on 2026-12-01.
 
 **Decision:** `dq_copilot.profiling.llm_view` builds a separate `LlmProfile` from the `DatasetProfile` and writes it as JSON with no extra whitespace (`to_llm_json`). The view:
 - rounds percentages to 2 decimals;
-- keeps only the base type name (`Datetime`, `Int64`, `String`), so it does not decide in advance how the `type` rule will name types (step 1.3);
+- keeps only the base type name (`Datetime`, `Int64`, `String`), so it does not decide in advance how the `type` rule will name types (step 1.3). Replaced by logical types in D11;
 - truncates text values longer than 80 characters;
 - leaves out the most frequent values when no value repeats (top count 1, as in an ID column), because they are then an arbitrary sample;
 - leaves out empty fields.
@@ -140,3 +140,40 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 **Rationale:** it shows exactly what the LLM will read, which is useful when iterating on prompts, with no hand-written scripts.
 
 **Rejected:** only the Python function `to_llm_json`. Less code, but looking at the JSON would need a throwaway script until the API of phase 5.
+
+## D11 - Logical types for the `type` rule (2026-12-01, step 1.3)
+
+**Decision:** the `type` rule names types from a closed list of logical types: `integer`, `float`, `decimal`, `string`, `boolean`, `date`, `datetime`, `time`, `duration` (`dq_copilot.logical_types`). A function maps every Polars type to one of them (Int8 ... UInt64 → `integer`, Categorical and Enum → `string`; nested, binary and object types have none). The profile stores both the exact Polars type and the logical type, and the LLM view now shows the logical type (`other` when there is none), so the model reads the same names it must write.
+
+**Rationale:**
+- Nine stable names are easy for a small model, and the JSON schema lists them as an enum, so any other name is rejected by validation.
+- The rule checks what matters for quality (is this column numbers, text, dates?), not the storage width: a column read as Int32 instead of Int64 is not a data error.
+- Rules do not depend on the library: the same rule file would work with another engine.
+
+**Rejected:** Polars type names (`Int64`, `Float64`, `String`, `Datetime`...). They match the profile with no mapping, but the LLM could propose `Int32` for an `Int64` column and create false errors, and the rules would be tied to Polars.
+
+## D12 - Regex rules validated and run with the Polars engine (2026-12-01, step 1.3)
+
+**Decision:** a `regex` pattern uses the syntax of the Polars regex engine (the Rust `regex` crate). The Pydantic model compiles it with Polars during validation and rejects it if it does not compile. The value must match as a whole: the engine wraps the pattern as `^(?:pattern)$`. Patterns are limited to 500 characters.
+
+**Rationale:**
+- The pattern is checked by the same engine that will run it, so a rule that passes validation cannot fail at run time because of its syntax.
+- The Rust engine always runs in linear time. A badly written pattern cannot hang the program (ReDoS, "catastrophic backtracking"), which matters because the pattern comes from an LLM.
+- Matching the whole value is what a format rule means: `[0-9]{6}` should reject `C536379`, not find six digits inside it.
+
+**Rejected:** Python's `re` module. Its syntax is the one models know best (look-around, backreferences), but running it row by row on 541,909 rows is slow and a backtracking pattern could block the program.
+
+**Trade-off to watch:** models often write Python-style regexes; patterns with look-around will be rejected and must be retried (phase 2).
+
+## D13 - Strict validation of rule values (2026-12-01, step 1.3)
+
+**Context:** a quick test showed that Pydantic's default ("lax") conversion changes the meaning of values without an error: JSON `true` becomes `1` in a number field, and the string `"12"` becomes the datetime 1970-01-01 00:00:12 (read as a Unix timestamp), even with strict date types.
+
+**Decision:** rule values are validated strictly:
+- numbers must be JSON numbers (no booleans, no numeric strings, no NaN or infinity);
+- dates and datetimes must be ISO strings (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`), parsed by our own code; datetimes with a time zone are rejected, because the datasets have none;
+- `min` and `max` of a `range` must be of the same kind (numbers, dates or datetimes) and `min <= max`;
+- unknown fields are rejected (`extra="forbid"`), so an invented parameter such as `"where"` is an error, not silently ignored;
+- the `rule` field selects the model (a discriminated union), so each rule validates only its own parameters and errors point to the right one.
+
+**Rationale:** the rules come from an LLM. A value the model got wrong must fail validation (and be retried), never become a different, plausible-looking rule.
