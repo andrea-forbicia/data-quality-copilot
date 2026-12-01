@@ -17,10 +17,10 @@ Result: a tidy repository with green CI and the initial decisions written down.
 - [x] 0.5 Create the `Makefile` with the targets listed in `CLAUDE.md`.
 - [x] 0.6 First GitHub Action running lint and tests.
 - [x] 0.7 Install Ollama in WSL2 and check that it uses the GPU.
-- [ ] 0.8 Initial decisions, to be recorded in `docs/decisions.md`:
-  - [ ] 0.8.1 Polars or DuckDB for profiling and rule execution.
-  - [ ] 0.8.2 2-3 Ollama models to compare, supporting tool calling and fitting in 16 GB of VRAM.
-  - [ ] 0.8.3 2-3 small, diverse public datasets (e.g. one with dates and amounts, one with text and categories).
+- [x] 0.8 Initial decisions, to be recorded in `docs/decisions.md`:
+  - [x] 0.8.1 Polars or DuckDB for profiling and rule execution.
+  - [x] 0.8.2 2-3 Ollama models to compare, supporting tool calling and fitting in 16 GB of VRAM.
+  - [x] 0.8.3 2-3 small, diverse public datasets (e.g. one with dates and amounts, one with text and categories).
 
 **Understand and explain**
 - [ ] What Ollama does and why a model must fit entirely in VRAM to be fast.
