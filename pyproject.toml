@@ -41,3 +41,5 @@ select = ["E", "W", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Fail on warnings, so a deprecation in a dependency is fixed before it breaks.
+filterwarnings = ["error"]
