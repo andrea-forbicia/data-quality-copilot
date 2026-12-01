@@ -1,0 +1,106 @@
+"""Tests for the column profile, on small purpose-built DataFrames."""
+
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from dq_copilot.profiling.profile import (
+    ValueCount,
+    profile_column,
+    profile_dataframe,
+    read_dataset,
+)
+
+
+def test_numeric_column() -> None:
+    profile = profile_column(pl.Series("qty", [3, 1, None, 3, 2, None]))
+
+    assert profile.dtype == "Int64"
+    assert profile.null_count == 2
+    assert profile.null_pct == pytest.approx(100 * 2 / 6)
+    assert profile.distinct_count == 3  # nulls are not a distinct value
+    assert (profile.min, profile.max) == (1, 3)
+    assert profile.top_values[0] == ValueCount(value=3, count=2)
+    assert profile.examples == [3, 1, 2]  # first distinct values, in order
+
+
+def test_top_values_are_sorted_and_ties_broken_by_value() -> None:
+    profile = profile_column(pl.Series("c", ["b", "a", "c", "a", "b"]), top_k=2)
+
+    assert profile.top_values == [
+        ValueCount(value="a", count=2),
+        ValueCount(value="b", count=2),
+    ]
+
+
+def test_text_column_has_no_min_max() -> None:
+    profile = profile_column(pl.Series("country", ["UK", "France"]))
+
+    assert profile.min is None and profile.max is None
+    assert profile.distinct_count == 2
+
+
+def test_date_column_has_range() -> None:
+    profile = profile_column(pl.Series("d", [date(2011, 1, 2), date(2010, 12, 1)]))
+
+    assert (profile.min, profile.max) == (date(2010, 12, 1), date(2011, 1, 2))
+
+
+def test_all_null_column() -> None:
+    profile = profile_column(pl.Series("empty", [None, None], dtype=pl.Float64))
+
+    assert profile.null_pct == 100.0
+    assert profile.distinct_count == 0
+    assert (profile.min, profile.max) == (None, None)
+    assert profile.top_values == [] and profile.examples == []
+
+
+def test_nested_column_skips_value_statistics() -> None:
+    profile = profile_column(pl.Series("tags", [["a"], ["b", "c"]]))
+
+    assert profile.distinct_count == 2
+    assert profile.top_values == [] and profile.examples == []
+
+
+def test_empty_dataframe() -> None:
+    profile = profile_dataframe(pl.DataFrame({"a": pl.Series([], dtype=pl.Int64)}))
+
+    assert profile.row_count == 0
+    assert profile.columns[0].null_pct == 0.0
+
+
+def test_profile_dataframe_covers_every_column() -> None:
+    df = pl.DataFrame({"id": [1, 2], "name": ["x", None]})
+
+    profile = profile_dataframe(df)
+
+    assert (profile.row_count, profile.column_count) == (2, 2)
+    assert [c.name for c in profile.columns] == ["id", "name"]
+
+
+def test_read_dataset_infers_csv_types_from_all_rows(tmp_path: Path) -> None:
+    # 200 numeric rows, then a text value: sampling only the first rows would fail.
+    path = tmp_path / "invoices.csv"
+    path.write_text("invoice\n" + "536365\n" * 200 + "C536379\n")
+
+    df = read_dataset(path)
+
+    assert df.schema["invoice"] == pl.String
+    assert df["invoice"][-1] == "C536379"
+
+
+def test_read_dataset_rejects_unknown_format(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unsupported"):
+        read_dataset(tmp_path / "data.xlsx")
+
+
+def test_read_dataset_null_markers(tmp_path: Path) -> None:
+    path = tmp_path / "penguins.csv"
+    path.write_text("mass\n3750\nNA\n")
+
+    assert read_dataset(path).schema["mass"] == pl.String
+    df = read_dataset(path, null_values=["NA"])
+    assert df.schema["mass"] == pl.Int64
+    assert df["mass"].null_count() == 1
