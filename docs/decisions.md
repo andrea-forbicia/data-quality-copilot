@@ -205,3 +205,24 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 **Rejected:** only the position and the value of the checked column. Compact, but the LLM would have no context to explain why the value is anomalous.
 
 **To watch:** on datasets with many columns the examples get long; if needed, the LLM view can trim them later without changing the engine.
+
+## D16 - Report as a JSON model with a Markdown view (2026-12-01, step 1.5)
+
+**Decision:** `dq_copilot.report` builds a `Report` Pydantic model (dataset name, size, column names, a summary of outcomes and every `RuleResult`). It is written as JSON, or rendered as Markdown by `to_markdown`: one summary line, a table with one row per rule, and a table of example rows for each failed rule. The command `python -m dq_copilot.report DATASET RULES` writes Markdown by default and JSON with `--format json`.
+
+**Rationale:**
+- The JSON is what the next phases read: the LLM explains the anomalies (phase 3), the evaluation counts outcomes (phase 4), the API returns it (phase 5).
+- The Markdown is for people, and costs little because the results were already Pydantic models.
+- The JSON is the source of truth; the Markdown only presents it.
+
+**Rejected:** Markdown only. Less code and literally what the roadmap asks, but a structured format would be needed anyway from phase 3.
+
+**Markdown details:** table cells are kept on one line, truncated to 60 characters, and pipes are escaped (a regex such as `A|B` would otherwise split the cell). A share of violating rows below 0.01% is shown as `<0.01%`, so 2 bad rows out of 541,909 do not look like zero. The rule file is validated before the dataset is read, so a broken rule file fails fast.
+
+## D17 - Hand-written rule files in `examples/rules/` (2026-12-01, step 1.5)
+
+**Decision:** hand-written rule files for the demo datasets live in `examples/rules/` (`online_retail.json`, `penguins.json`) and are used in the README.
+
+**Rationale:** the folder has one clear purpose (a demo of the phase 1 result: dataset + hand-written rules → report), and `eval/` stays free for the evaluation design of phase 4.
+
+**Rejected:** `eval/rules/`, as reference rules written by a person to compare with the LLM's. They might become that, but choosing now would anticipate a phase 4 decision and mix demo and evaluation.

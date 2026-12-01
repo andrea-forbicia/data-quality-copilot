@@ -43,6 +43,13 @@ To see the compact profile the LLM reads for a dataset:
 uv run python -m dq_copilot.profiling data/raw/penguins/penguins.csv --null-values NA
 ```
 
+To run a hand-written rule file and get the violations report (Markdown by default, `--format json` for the structured version):
+
+```bash
+uv run python -m dq_copilot.report data/raw/penguins/penguins.csv examples/rules/penguins.json --null-values NA
+uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json
+```
+
 | Dataset | Source | License |
 | --- | --- | --- |
 | Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |

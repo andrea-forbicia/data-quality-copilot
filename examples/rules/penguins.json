@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {"rule": "row_count", "min": 300, "max": 400},
+    {"rule": "allowed_values", "column": "species", "values": ["Adelie", "Chinstrap", "Gentoo"]},
+    {"rule": "allowed_values", "column": "island", "values": ["Biscoe", "Dream", "Torgersen"]},
+    {"rule": "allowed_values", "column": "sex", "values": ["female", "male"]},
+    {"rule": "not_null", "column": "sex", "max_null_pct": 5},
+    {"rule": "not_null", "column": "body_mass_g"},
+    {"rule": "range", "column": "bill_length_mm", "min": 30, "max": 60},
+    {"rule": "range", "column": "body_mass_g", "min": 2500, "max": 6500},
+    {"rule": "range", "column": "year", "min": 2007, "max": 2009},
+    {"rule": "type", "column": "flipper_length_mm", "expected": "integer"}
+  ]
+}
