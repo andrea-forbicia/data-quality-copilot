@@ -65,3 +65,16 @@ Sizes are as listed on the Ollama library pages on 2026-12-01.
 **Rejected:**
 - NYC TLC trip records: no license is stated on the official page, and the files are large.
 - Using only Online Retail and Adult: less variety, and no small dataset for fast iteration.
+
+## D6 - Datasets fetched by a download script (2026-12-01, phase 1)
+
+**Decision:** `make data` runs `python -m dq_copilot.datasets`. It downloads every source listed in `data/sources.toml` into `data/raw/<name>/` (git-ignored), checks each file against a pinned SHA-256 and extracts zip archives. The GitHub URL for Palmer Penguins is pinned to a commit, so the file cannot change.
+
+**Rationale:**
+- Git versions the way to get the data, not the data itself. The repository stays light.
+- The checksum guarantees that everyone works on identical files, which keeps the "Reproducible" constraint.
+- Source URLs and licenses are explicit in one committed file.
+- The download is written to a `.part` file and renamed only after the checksum matches, so a broken or tampered download never looks valid. A second run skips files that are already verified.
+- Only the standard library is used (`urllib`, `hashlib`, `zipfile`, `tomllib`), so no new dependency.
+
+**Rejected:** committing the files to `data/raw/`. This works offline, but adds about 27 MB of binaries to the Git history forever, including the 22.6 MB Online Retail `.xlsx`.
