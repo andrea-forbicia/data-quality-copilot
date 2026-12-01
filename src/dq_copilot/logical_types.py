@@ -5,9 +5,14 @@ and the ``type`` rule only need to know what kind of value a column holds, so
 every Polars type maps to one logical type. Int32 and Int64 are both ``integer``.
 """
 
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from enum import StrEnum
 
 import polars as pl
+
+# Python types that Polars returns for the values of scalar columns.
+Value = bool | int | float | Decimal | str | date | datetime | time | timedelta
 
 
 class LogicalType(StrEnum):
