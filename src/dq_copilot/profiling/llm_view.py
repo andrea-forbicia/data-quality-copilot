@@ -1,0 +1,96 @@
+"""Compact view of a dataset profile, written as JSON for the LLM prompt.
+
+The full ``DatasetProfile`` stays exact for the rule engine and the report. This
+view only changes how the profile is shown to the model, so it can evolve with
+the prompts without touching the profile itself:
+
+- percentages are rounded;
+- type names drop their parameters (``Datetime(time_unit='ms', ...)`` → ``Datetime``);
+- long text values are truncated;
+- most frequent values are left out when no value repeats (for example an ID);
+- empty fields are left out.
+"""
+
+from pydantic import BaseModel, ConfigDict
+
+from dq_copilot.profiling.profile import ColumnProfile, DatasetProfile, Value
+
+PCT_DECIMALS = 2
+MAX_TEXT_LENGTH = 80
+ELLIPSIS = "…"
+
+
+class LlmValueCount(BaseModel):
+    """A value and how many rows contain it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    value: Value
+    count: int
+
+
+class LlmColumn(BaseModel):
+    """One column as the LLM sees it. Fields set to None are not written."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    type: str
+    null_pct: float
+    distinct: int
+    min: Value | None = None
+    max: Value | None = None
+    top_values: list[LlmValueCount] | None = None
+    examples: list[Value] | None = None
+
+
+class LlmProfile(BaseModel):
+    """The whole dataset as the LLM sees it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rows: int
+    columns: list[LlmColumn]
+
+
+def _shorten(value: Value, max_length: int) -> Value:
+    """Truncate text longer than ``max_length``; leave other values unchanged."""
+    if isinstance(value, str) and len(value) > max_length:
+        return value[: max_length - len(ELLIPSIS)] + ELLIPSIS
+    return value
+
+
+def _column_view(column: ColumnProfile, max_length: int) -> LlmColumn:
+    # A top count of 1 means no value repeats: the "most frequent" values are
+    # then an arbitrary sample and would only waste tokens.
+    repeats = any(vc.count > 1 for vc in column.top_values)
+    top_values = [
+        LlmValueCount(value=_shorten(vc.value, max_length), count=vc.count)
+        for vc in column.top_values
+    ]
+    examples = [_shorten(v, max_length) for v in column.examples]
+    return LlmColumn(
+        name=column.name,
+        type=column.dtype.split("(", 1)[0],
+        null_pct=round(column.null_pct, PCT_DECIMALS),
+        distinct=column.distinct_count,
+        min=column.min,  # only numeric or temporal: nothing to truncate
+        max=column.max,
+        top_values=top_values if repeats else None,
+        examples=examples or None,
+    )
+
+
+def to_llm_view(
+    profile: DatasetProfile, max_text_length: int = MAX_TEXT_LENGTH
+) -> LlmProfile:
+    """Build the compact view of a profile."""
+    return LlmProfile(
+        rows=profile.row_count,
+        columns=[_column_view(c, max_text_length) for c in profile.columns],
+    )
+
+
+def to_llm_json(profile: DatasetProfile, max_text_length: int = MAX_TEXT_LENGTH) -> str:
+    """Return the compact view as JSON with no extra whitespace."""
+    return to_llm_view(profile, max_text_length).model_dump_json(exclude_none=True)
