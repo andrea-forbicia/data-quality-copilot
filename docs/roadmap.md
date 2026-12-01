@@ -31,7 +31,7 @@ Result: given a dataset and a hand-written JSON rule file, the program produces 
 - [x] 1.3 Pydantic models for the seven rule types in the catalog, with validated parameters.
 - [x] 1.4 Engine that runs each rule and returns: rule, outcome, number of violating rows, a few examples.
 - [x] 1.5 Readable report (Markdown or JSON) summarizing the violations.
-- [ ] 1.6 Tests for each rule type, with small purpose-built datasets.
+- [x] 1.6 Tests for each rule type, with small purpose-built datasets.
 
 ## Phase 2 - LLM with structured output
 Result: the LLM reads the profile and proposes valid rules, which the engine runs.
