@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from dq_copilot.logical_types import LogicalType
 from dq_copilot.profiling.profile import (
     ValueCount,
     profile_column,
@@ -18,6 +19,7 @@ def test_numeric_column() -> None:
     profile = profile_column(pl.Series("qty", [3, 1, None, 3, 2, None]))
 
     assert profile.dtype == "Int64"
+    assert profile.logical_type == LogicalType.INTEGER
     assert profile.null_count == 2
     assert profile.null_pct == pytest.approx(100 * 2 / 6)
     assert profile.distinct_count == 3  # nulls are not a distinct value
@@ -62,6 +64,7 @@ def test_nested_column_skips_value_statistics() -> None:
 
     assert profile.distinct_count == 2
     assert profile.top_values == [] and profile.examples == []
+    assert profile.logical_type is None
 
 
 def test_empty_dataframe() -> None:

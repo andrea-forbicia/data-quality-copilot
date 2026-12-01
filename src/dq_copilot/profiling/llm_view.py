@@ -5,7 +5,8 @@ view only changes how the profile is shown to the model, so it can evolve with
 the prompts without touching the profile itself:
 
 - percentages are rounded;
-- type names drop their parameters (``Datetime(time_unit='ms', ...)`` → ``Datetime``);
+- types are logical types (``integer``, ``datetime``, ...; ``other`` if none),
+  the same names the ``type`` rule uses;
 - long text values are truncated;
 - most frequent values are left out when no value repeats (for example an ID);
 - empty fields are left out.
@@ -18,6 +19,7 @@ from dq_copilot.profiling.profile import ColumnProfile, DatasetProfile, Value
 PCT_DECIMALS = 2
 MAX_TEXT_LENGTH = 80
 ELLIPSIS = "…"
+OTHER_TYPE = "other"
 
 
 class LlmValueCount(BaseModel):
@@ -71,7 +73,7 @@ def _column_view(column: ColumnProfile, max_length: int) -> LlmColumn:
     examples = [_shorten(v, max_length) for v in column.examples]
     return LlmColumn(
         name=column.name,
-        type=column.dtype.split("(", 1)[0],
+        type=column.logical_type or OTHER_TYPE,
         null_pct=round(column.null_pct, PCT_DECIMALS),
         distinct=column.distinct_count,
         min=column.min,  # only numeric or temporal: nothing to truncate
