@@ -78,3 +78,35 @@ Sizes are as listed on the Ollama library pages on 2026-12-01.
 - Only the standard library is used (`urllib`, `hashlib`, `zipfile`, `tomllib`), so no new dependency.
 
 **Rejected:** committing the files to `data/raw/`. This works offline, but adds about 27 MB of binaries to the Git history forever, including the 22.6 MB Online Retail `.xlsx`.
+
+## D7 - Excel converted to Parquet in `make data` (2026-12-01, step 1.1)
+
+**Context:** UCI Online Retail ships as a 22.6 MB `.xlsx`. Polars reads Excel only through the extra `fastexcel` library.
+
+**Decision:** `make data` converts every downloaded `.xlsx` to a Parquet file next to it, once. The profiler and the rule engine read only CSV and Parquet (DuckDB later), as in the project flow.
+
+**Rationale:**
+- The slow Excel parse happens once; reading the Parquet copy is much faster on every later run.
+- Parquet stores the column types, so every run sees the same schema.
+- The rest of the code supports one format fewer.
+- Lesson learned while doing it: by default Polars infers Excel column types from the first rows only. `InvoiceNo` starts with numbers, so it was read as an integer and the 9,288 cancellation invoices (`C536379`, ...) silently became nulls. The conversion therefore infers types from all rows (`infer_schema_length=None`), and so does the CSV reader. A silent data loss like this is exactly the kind of problem the project wants to catch.
+
+**Rejected:** reading `.xlsx` directly in the profiler with `pl.read_excel`. It is simpler, but every run re-parses the Excel file and a fourth input format is added outside the planned flow.
+
+## D8 - Dataset profile as Pydantic models (2026-12-01, step 1.1)
+
+**Decision:** `DatasetProfile`, `ColumnProfile` and `ValueCount` in `dq_copilot.profiling.profile` are frozen Pydantic models.
+
+**Rationale:**
+- Step 1.2 needs the profile as JSON: Pydantic serializes dates, datetimes and decimals with `model_dump_json`, with no hand-written conversion.
+- The rules in step 1.3 also use Pydantic, so the project uses one modelling tool.
+- The field types document the profile shape; `frozen=True` stops code from changing a profile after it is computed.
+
+**Rejected:** standard-library dataclasses (like `Source` in `datasets.py`). They are lighter, but the JSON serialization of non-JSON types would have to be written by hand.
+
+**Profile choices worth knowing:**
+- Nulls are counted once, in `null_count` and `null_pct`; every other statistic ignores them (`distinct_count` does not count null as a value).
+- `min` and `max` only for numeric and temporal columns: the alphabetical minimum of a text column says little.
+- Most frequent values are sorted by count, with ties broken by value, so the profile is identical on every run.
+- Nested, binary and object columns get only counts, no values.
+- Missing-value markers such as `NA` are passed explicitly (`null_values`); there is no default list, because `NA` can be a real value (Namibia's country code).

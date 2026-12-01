@@ -26,7 +26,7 @@ Result: a tidy repository with green CI and the initial decisions written down.
 Result: given a dataset and a hand-written JSON rule file, the program produces a violations report.
 
 **Build**
-- [ ] 1.1 Dataset profile, for each column: type, null percentage, distinct values, min and max, most frequent values, a few examples.
+- [x] 1.1 Dataset profile, for each column: type, null percentage, distinct values, min and max, most frequent values, a few examples.
 - [ ] 1.2 Export the profile as compact JSON, designed to be read by an LLM (no full raw data).
 - [ ] 1.3 Pydantic models for the seven rule types in the catalog, with validated parameters.
 - [ ] 1.4 Engine that runs each rule and returns: rule, outcome, number of violating rows, a few examples.

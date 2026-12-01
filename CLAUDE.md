@@ -15,9 +15,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 1 - Profiling and rule engine (no AI)
-- **Last completed step:** 0.8 (phase 0 complete)
-- **Next step:** 1.1
-- **Open notes:** none
+- **Last completed step:** 1.1
+- **Next step:** 1.2
+- **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
 
@@ -62,10 +62,10 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | --- | --- | --- |
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
-| Profiling and rule execution | Polars (DuckDB only to read DuckDB tables) | decided |
+| Profiling and rule execution | Polars 2.2.0 (DuckDB only to read DuckDB tables; fastexcel 0.21.0 only in `make data`) | decided |
 | LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline) | decided |
 | LLM client | `ollama` Python library or direct HTTP API | to decide (phase 2) |
-| Validation | Pydantic v2 | decided |
+| Validation | Pydantic 2.14.4 | decided |
 | API | FastAPI | decided |
 | Container | Docker, Docker Compose | decided |
 | Tests | pytest | decided |
@@ -103,7 +103,7 @@ Add a new type only after discussing it with me.
 `Makefile` targets (run `make` alone to list them):
 
 - `make setup`: `uv sync` and install the pre-commit hooks
-- `make data`: download the public datasets into `data/raw/` and verify their checksums
+- `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files to Parquet
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
 - `make eval`: evaluation suite with real LLM calls (not implemented yet, phase 4)
@@ -119,7 +119,7 @@ src/dq_copilot/
   llm/         client, tool calling, retries, call logging
   report/      anomaly report
   api/         FastAPI
-  datasets.py  download and verify the public datasets
+  datasets.py  download and verify the public datasets, convert Excel to Parquet
 data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)

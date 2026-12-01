@@ -35,7 +35,7 @@ Run `make` to list all targets.
 
 ## Data
 
-`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/` and verifies their SHA-256 checksums.
+`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files to Parquet.
 
 | Dataset | Source | License |
 | --- | --- | --- |
