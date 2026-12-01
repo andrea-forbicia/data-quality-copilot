@@ -1,6 +1,7 @@
 """Tests for the rule engine, one small purpose-built DataFrame per case."""
 
 from datetime import date, datetime
+from decimal import Decimal
 
 import polars as pl
 import pytest
@@ -46,6 +47,13 @@ def test_not_null_fails_with_examples() -> None:
     assert result.message == "25.00% nulls, at most 0.0% allowed"
 
 
+def test_not_null_does_not_count_nan() -> None:
+    # NaN is a float value, not a missing one; range rules catch it.
+    df = pl.DataFrame({"x": [float("nan"), None, 1.0]})
+
+    assert rows_of(check(df, rule="not_null", column="x")) == [1]
+
+
 def test_not_null_threshold() -> None:
     passed = check(rule="not_null", column="invoice", max_null_pct=25)
     failed = check(rule="not_null", column="invoice", max_null_pct=24.9)
@@ -63,6 +71,12 @@ def test_unique_counts_every_duplicated_row() -> None:
     assert result.outcome is Outcome.FAILED
     assert result.violating_rows == 2
     assert rows_of(result) == [0, 2]
+
+
+def test_unique_text_is_case_sensitive() -> None:
+    df = pl.DataFrame({"s": ["a", "A", "a"]})
+
+    assert rows_of(check(df, rule="unique", column="s")) == [0, 2]
 
 
 def test_unique_ignores_repeated_nulls() -> None:
@@ -85,6 +99,29 @@ def test_range_bounds_are_inclusive() -> None:
     result = check(rule="range", column="qty", min=-1, max=6)
 
     assert result.outcome is Outcome.PASSED
+
+
+@pytest.mark.parametrize("bounds", [{"min": 0}, {"max": 10}, {"min": 0, "max": 10}])
+def test_range_nan_always_violates(bounds: dict) -> None:
+    df = pl.DataFrame({"x": [1.0, float("nan"), None]})
+
+    result = check(df, rule="range", column="x", **bounds)
+
+    assert rows_of(result) == [1]
+
+
+def test_range_decimal_column() -> None:
+    df = pl.DataFrame({"d": pl.Series([Decimal("1.50"), Decimal("2.25")])})
+
+    assert rows_of(check(df, rule="range", column="d", max=2)) == [1]
+
+
+def test_range_datetime_bound_on_date_column() -> None:
+    df = pl.DataFrame({"d": [date(2010, 12, 31), date(2011, 1, 1)]})
+
+    result = check(df, rule="range", column="d", max="2010-12-31T23:00:00")
+
+    assert rows_of(result) == [1]
 
 
 def test_range_dates() -> None:
@@ -124,6 +161,24 @@ def test_allowed_values_mixed_numbers_on_integer_column() -> None:
     assert rows_of(result) == [1]
 
 
+def test_allowed_values_large_integers_stay_exact() -> None:
+    # 2**53 and 2**53 + 1 are the same number as floats.
+    df = pl.DataFrame({"id": [2**53, 2**53 + 1]})
+
+    result = check(df, rule="allowed_values", column="id", values=[2**53 + 1, 1.5])
+
+    assert rows_of(result) == [0]
+
+
+def test_allowed_values_floats_compare_exactly() -> None:
+    df = pl.DataFrame({"f": [0.1 + 0.2, 0.25]})
+
+    result = check(df, rule="allowed_values", column="f", values=[0.3, 0.25])
+
+    # 0.1 + 0.2 is 0.30000000000000004, not 0.3.
+    assert rows_of(result) == [0]
+
+
 def test_allowed_values_booleans_ignore_nulls() -> None:
     result = check(rule="allowed_values", column="gift", values=[True])
 
@@ -140,6 +195,33 @@ def test_regex_must_match_whole_value() -> None:
     assert rows_of(result) == [1]
 
 
+def test_regex_alternation_is_anchored_as_a_whole() -> None:
+    # "^A|B$" would accept "AB" and "xB"; "^(?:A|B)$" accepts only "A" and "B".
+    df = pl.DataFrame({"s": ["A", "B", "AB", "xB"]})
+
+    result = check(df, rule="regex", column="s", pattern="A|B")
+
+    assert rows_of(result) == [2, 3]
+
+
+def test_regex_categorical_and_unicode() -> None:
+    df = pl.DataFrame({"city": ["Zürich", "Roma", "San Marino"]}).with_columns(
+        pl.col("city").cast(pl.Categorical)
+    )
+
+    result = check(df, rule="regex", column="city", pattern=r"\w+")
+
+    assert rows_of(result) == [2]  # the space is not a word character
+
+
+def test_regex_empty_string_is_a_value() -> None:
+    df = pl.DataFrame({"s": ["", "a", None]})
+
+    result = check(df, rule="regex", column="s", pattern="[a-z]+")
+
+    assert rows_of(result) == [0]
+
+
 # type
 
 
@@ -151,6 +233,19 @@ def test_type_rule() -> None:
     assert failed.outcome is Outcome.FAILED
     assert failed.violating_rows is None
     assert failed.message == "column type is integer"
+
+
+def test_type_categorical_is_string_and_nested_is_other() -> None:
+    df = pl.DataFrame({"c": ["a"], "l": [[1]]}).with_columns(
+        pl.col("c").cast(pl.Categorical)
+    )
+
+    assert check(df, rule="type", column="c", expected="string").outcome is (
+        Outcome.PASSED
+    )
+    nested = check(df, rule="type", column="l", expected="integer")
+    assert nested.outcome is Outcome.FAILED
+    assert nested.message == "column type is other"
 
 
 # row_count
@@ -234,3 +329,4 @@ def test_empty_dataframe() -> None:
 
     assert check(df, rule="not_null", column="a").outcome is Outcome.PASSED
     assert check(df, rule="unique", column="a").violating_rows == 0
+    assert check(df, rule="row_count", min=1).message == "0 rows"
