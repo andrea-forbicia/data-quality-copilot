@@ -4,10 +4,17 @@ import hashlib
 import zipfile
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from dq_copilot import datasets
-from dq_copilot.datasets import ChecksumError, Source, fetch, load_manifest
+from dq_copilot.datasets import (
+    ChecksumError,
+    Source,
+    convert_excel,
+    fetch,
+    load_manifest,
+)
 
 MANIFEST = Path(__file__).parents[1] / "data" / "sources.toml"
 
@@ -77,3 +84,27 @@ def test_manifest_entries_are_complete() -> None:
     for s in sources:
         assert s.url.startswith("https://")
         assert len(s.sha256) == 64
+
+
+def test_convert_excel_writes_parquet_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "sheet.xlsx").write_bytes(b"not read: pl.read_excel is faked")
+    calls = []
+
+    def fake_read_excel(path: Path, **kwargs: object) -> pl.DataFrame:
+        calls.append(kwargs)
+        return pl.DataFrame({"invoice": ["536365", "C536379"]})
+
+    monkeypatch.setattr(datasets.pl, "read_excel", fake_read_excel)
+
+    assert convert_excel(tmp_path) == [tmp_path / "sheet.parquet"]
+    assert pl.read_parquet(tmp_path / "sheet.parquet")["invoice"].to_list() == [
+        "536365",
+        "C536379",
+    ]
+    # Types must be inferred from every row, not just the first ones.
+    assert calls == [{"infer_schema_length": None}]
+
+    convert_excel(tmp_path)
+    assert len(calls) == 1
