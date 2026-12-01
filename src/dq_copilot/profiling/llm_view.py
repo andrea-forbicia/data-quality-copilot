@@ -14,7 +14,8 @@ the prompts without touching the profile itself:
 
 from pydantic import BaseModel, ConfigDict
 
-from dq_copilot.profiling.profile import ColumnProfile, DatasetProfile, Value
+from dq_copilot.logical_types import Value
+from dq_copilot.profiling.profile import ColumnProfile, DatasetProfile
 
 PCT_DECIMALS = 2
 MAX_TEXT_LENGTH = 80

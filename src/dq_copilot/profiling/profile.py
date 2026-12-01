@@ -5,20 +5,15 @@ it records the type, the share of nulls, the number of distinct values, the rang
 the most frequent values and a few examples.
 """
 
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
 from pathlib import Path
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict
 
-from dq_copilot.logical_types import LogicalType, logical_type
+from dq_copilot.logical_types import LogicalType, Value, logical_type
 
 DEFAULT_TOP_K = 5
 DEFAULT_EXAMPLES = 3
-
-# Python types that Polars returns for the scalar columns we profile.
-Value = bool | int | float | Decimal | str | date | datetime | time | timedelta
 
 
 class ValueCount(BaseModel):
