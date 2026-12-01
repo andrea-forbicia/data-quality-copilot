@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** 0 - Setup
-- **Last completed step:** 0.8
-- **Next step:** phase 0 "Understand and explain" checklist (incl. `docs/learning/phase-0.md`), then phase 1
+- **Current phase:** 1 - Profiling and rule engine (no AI)
+- **Last completed step:** 0.8 (phase 0 complete)
+- **Next step:** 1.1
 - **Open notes:** none
 
 ## How to work with me
@@ -90,7 +90,7 @@ Add a new type only after discussing it with me.
 
 ## Conventions
 
-- **Language:** everything in the repository is in English: code, comments, commits, README, documentation, learning notes and interview notes. Communicate with me in Italian.
+- **Language:** everything in the repository is in English: code, comments, commits, README and documentation. Communicate with me in Italian.
 - **Python:** ruff and black, type hints on public functions, `logging` instead of `print`.
 - **Tests:** pytest; every new module has at least one test. Unit tests never call the LLM: they use recorded or fake responses. Real calls live only in the evaluation suite.
 - **Prompts:** in separate files under `prompts/`, versioned, never written inside the code.
@@ -129,7 +129,5 @@ docs/          reference documents (see below)
 Read only when needed.
 
 - `docs/roadmap.md`: phases, steps and checklists. Read only the current phase.
-- `docs/decisions.md`: technical choices with rationale and rejected alternatives.
+- `docs/decisions.md`: technical choices with rationale and rejected alternatives; also my study material for interviews, so explain the reasoning clearly.
 - `docs/metrics.md`: real measured numbers.
-- `docs/learning/phase-N.md`: my notes for each phase.
-- `docs/interview.md`: interview questions and prepared answers.
