@@ -1,5 +1,8 @@
 """Download the public datasets listed in a TOML manifest and verify their checksums.
 
+Excel files are also converted to Parquet, so the rest of the project reads only
+CSV, Parquet and DuckDB.
+
 Usage: ``python -m dq_copilot.datasets [--manifest PATH] [--dest DIR]``
 """
 
@@ -11,6 +14,8 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+
+import polars as pl
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +93,30 @@ def fetch(source: Source, dest: Path) -> Path:
     return target
 
 
+def convert_excel(folder: Path) -> list[Path]:
+    """Convert every ``.xlsx`` in ``folder`` to a Parquet file next to it.
+
+    Column types are inferred from all rows, not only the first ones: otherwise a
+    column whose first rows look numeric (such as invoice numbers) would turn
+    later text values like ``C536379`` into nulls without any error.
+    Existing Parquet files are kept, so a second run does no work.
+    """
+    converted = []
+    for excel in sorted(folder.glob("*.xlsx")):
+        parquet = excel.with_suffix(".parquet")
+        if not parquet.exists():
+            logger.info("%s: converting to Parquet", excel.name)
+            df = pl.read_excel(excel, infer_schema_length=None)
+            partial = parquet.with_name(parquet.name + ".part")
+            try:
+                df.write_parquet(partial)
+                partial.replace(parquet)
+            finally:
+                partial.unlink(missing_ok=True)
+        converted.append(parquet)
+    return converted
+
+
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point: download every source in the manifest."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -98,6 +127,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     for source in load_manifest(args.manifest):
         fetch(source, args.dest)
+        convert_excel(args.dest / source.name)
 
 
 if __name__ == "__main__":
