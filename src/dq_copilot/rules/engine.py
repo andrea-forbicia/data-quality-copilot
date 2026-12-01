@@ -94,7 +94,9 @@ def _range_expr(rule: RangeRule, kind: LogicalType | None) -> pl.Expr:
     else:
         _require(kind, NUMERIC, "range with numeric bounds")
     column = pl.col(rule.column)
-    outside = pl.lit(False)
+    # Polars treats NaN as larger than every number, so without this NaN would
+    # break a max bound but pass a min bound. NaN is in no range: it violates.
+    outside = column.is_nan() if kind == LogicalType.FLOAT else pl.lit(False)
     if rule.min is not None:
         outside = outside | (column < rule.min)
     if rule.max is not None:
@@ -121,9 +123,11 @@ def _allowed_values_expr(rule: AllowedValuesRule, kind: LogicalType | None) -> p
     if kind in NUMERIC:
         if any(isinstance(v, bool | str) for v in values):
             raise RuleNotApplicable("allowed_values on a numeric column needs numbers")
-        if kind == LogicalType.INTEGER and all(isinstance(v, int) for v in values):
-            return ~column.is_in(_as_list(values, pl.Int64))
-        # Mixed integers and decimals: compare everything as floats.
+        if kind == LogicalType.INTEGER:
+            # Compare integers exactly: going through floats would lose precision
+            # above 2**53. A float with decimals can never equal an integer.
+            integers = [int(v) for v in values if float(v).is_integer()]
+            return ~column.is_in(_as_list(integers, pl.Int64))
         floats = [float(v) for v in values]
         return ~column.cast(pl.Float64).is_in(_as_list(floats, pl.Float64))
     raise RuleNotApplicable(f"allowed_values does not support columns of type {kind}")

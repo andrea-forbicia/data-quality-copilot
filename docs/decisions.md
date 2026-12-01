@@ -226,3 +226,19 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 **Rationale:** the folder has one clear purpose (a demo of the phase 1 result: dataset + hand-written rules → report), and `eval/` stays free for the evaluation design of phase 4.
 
 **Rejected:** `eval/rules/`, as reference rules written by a person to compare with the LLM's. They might become that, but choosing now would anticipate a phase 4 decision and mix demo and evaluation.
+
+## D18 - Rule semantics on edge cases (2026-12-01, step 1.6)
+
+**Context:** step 1.6 added tests for the edge cases of each rule type. Probing them first found two bugs in the engine; both new tests fail on the old code and pass on the fixed one.
+
+**Fixed:**
+- **NaN in `range`.** Polars treats NaN as larger than every number, so NaN broke a `max` bound but passed a `min` bound. Now NaN always violates a `range`: it is in no interval.
+- **Large integers in `allowed_values`.** A list mixing integers and decimals on an integer column was compared as floats, which cannot tell 2^53 from 2^53 + 1 (IDs can be that large). Now, on an integer column, decimals with a fractional part are dropped (they can never match) and the rest is compared exactly as integers.
+
+**Documented behaviour (tested, not changed):**
+- NaN is a float value, not a missing one: `not_null` does not count it; `range` catches it.
+- Floats are compared exactly in `allowed_values`: `0.1 + 0.2` is `0.30000000000000004`, so it is not in `[0.3]`. Use `range` for float columns.
+- `unique` on text is case-sensitive (`a` and `A` are different values).
+- `regex` treats the empty string as a value (it must match), and `\w` matches accented letters (`Zürich`).
+- An alternation such as `A|B` is anchored as a whole (`^(?:A|B)$`): `AB` and `xB` are violations.
+- `type` sees Categorical columns as `string`, and nested columns as `other`.
