@@ -37,6 +37,12 @@ Run `make` to list all targets.
 
 `make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files to Parquet.
 
+To see the compact profile the LLM reads for a dataset:
+
+```bash
+uv run python -m dq_copilot.profiling data/raw/penguins/penguins.csv --null-values NA
+```
+
 | Dataset | Source | License |
 | --- | --- | --- |
 | Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |

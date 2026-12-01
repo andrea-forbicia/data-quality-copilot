@@ -110,3 +110,33 @@ Sizes are as listed on the Ollama library pages on 2026-12-01.
 - Most frequent values are sorted by count, with ties broken by value, so the profile is identical on every run.
 - Nested, binary and object columns get only counts, no values.
 - Missing-value markers such as `NA` are passed explicitly (`null_values`); there is no default list, because `NA` can be a real value (Namibia's country code).
+
+## D9 - Separate compact view of the profile for the LLM (2026-12-01, step 1.2)
+
+**Context:** the full profile as JSON was already small (2,947 characters for Online Retail), but it carried noise for a model: percentages such as `0.5813953488372093`, type names such as `Datetime(time_unit='ms', time_zone=None)`, and fields that are empty or derivable (`null_count` from `null_pct` and the row count).
+
+**Decision:** `dq_copilot.profiling.llm_view` builds a separate `LlmProfile` from the `DatasetProfile` and writes it as JSON with no extra whitespace (`to_llm_json`). The view:
+- rounds percentages to 2 decimals;
+- keeps only the base type name (`Datetime`, `Int64`, `String`), so it does not decide in advance how the `type` rule will name types (step 1.3);
+- truncates text values longer than 80 characters;
+- leaves out the most frequent values when no value repeats (top count 1, as in an ID column), because they are then an arbitrary sample;
+- leaves out empty fields.
+
+With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Penguins from 2,208 to 1,874.
+
+**Rationale:**
+- The full profile stays exact for the rule engine and the report.
+- The view belongs to the prompt: it can change with the prompt versions (and be compared in the evaluation of phase 4) without touching the profile or its tests.
+- Fewer tokens and less noise help small local models.
+
+**Rejected:** rounding and truncating inside the profile models (Pydantic serializers). It means one schema and less code, but the code would lose precision and every prompt change would change the profile too.
+
+**Known limit:** examples are the first distinct values, so they can miss a minority format. In Online Retail the examples of `InvoiceNo` are all numeric and do not show cancellation invoices such as `C536379`. To revisit when evaluating the proposed `regex` rules.
+
+## D10 - Command-line export of the profile (2026-12-01, step 1.2)
+
+**Decision:** `python -m dq_copilot.profiling FILE [--null-values NA ...] [--out PATH]` writes the compact JSON to standard output or to a file.
+
+**Rationale:** it shows exactly what the LLM will read, which is useful when iterating on prompts, with no hand-written scripts.
+
+**Rejected:** only the Python function `to_llm_json`. Less code, but looking at the JSON would need a throwaway script until the API of phase 5.
