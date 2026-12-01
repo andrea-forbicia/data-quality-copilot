@@ -33,6 +33,16 @@ make test    # unit tests
 
 Run `make` to list all targets.
 
+## Data
+
+`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/` and verifies their SHA-256 checksums.
+
+| Dataset | Source | License |
+| --- | --- | --- |
+| Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |
+| Adult | Becker, B. & Kohavi, R. (1996). UCI Machine Learning Repository. https://doi.org/10.24432/C5XW20 | CC BY 4.0 |
+| Palmer Penguins | Horst, A. M., Hill, A. P. & Gorman, K. B. (2020). palmerpenguins R package. https://allisonhorst.github.io/palmerpenguins/ | CC0 |
+
 ## License
 
 [MIT](LICENSE)
