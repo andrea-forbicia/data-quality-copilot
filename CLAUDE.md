@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 1 - Profiling and rule engine (no AI)
-- **Last completed step:** 1.4
-- **Next step:** 1.5
+- **Last completed step:** 1.5
+- **Next step:** 1.6
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
@@ -105,6 +105,7 @@ Add a new type only after discussing it with me.
 - `make setup`: `uv sync` and install the pre-commit hooks
 - `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files to Parquet
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads
+- `uv run python -m dq_copilot.report DATASET RULES [--null-values NA] [--format markdown|json] [--out PATH]`: run a rule file and write the violations report
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
 - `make eval`: evaluation suite with real LLM calls (not implemented yet, phase 4)
@@ -126,6 +127,7 @@ data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)
 prompts/       versioned prompts
+examples/rules/ hand-written JSON rule files for the demo datasets
 eval/          datasets with injected errors, evaluation scripts and results
 tests/
 docs/          reference documents (see below)
