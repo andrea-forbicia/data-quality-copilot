@@ -177,3 +177,31 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - the `rule` field selects the model (a discriminated union), so each rule validates only its own parameters and errors point to the right one.
 
 **Rationale:** the rules come from an LLM. A value the model got wrong must fail validation (and be retried), never become a different, plausible-looking rule.
+
+## D14 - A rule that does not fit the dataset gets the outcome `error` (2026-12-01, step 1.4)
+
+**Decision:** every rule ends with one of three outcomes: `passed`, `failed` (the data breaks the rule) or `error` (the rule cannot run on this dataset: missing column, or a column type the rule does not support, with the reason in `message`). An `error` never stops the other rules.
+
+**Rationale:**
+- One wrong rule from the LLM should not throw away the whole report.
+- `failed` is a problem in the data, `error` is a problem in the rule. Keeping them apart lets the evaluation (phase 4) count how many proposed rules were unusable for each model.
+
+**Rejected:** failing fast, checking every rule before running any and raising an exception on the first bad one. Simple and strict, but one bad rule out of 20 would discard all the results.
+
+**Engine notes:**
+- The engine checks that rule and column types fit before running. This is necessary, not defensive: Polars compares an integer column with a date without any error, so a `range` with date bounds on a numeric column would silently "pass".
+- Nulls are handled only by `not_null`; every other rule ignores them, so a missing value is never counted twice.
+- `unique` counts every row involved in a duplicate (both copies), not only the second one.
+- `type` and `row_count` check the whole column or dataset, so they have no violating rows (`violating_rows` is None) and explain the result in `message`.
+- `allowed_values` with both integers and decimals on an integer column compares everything as floats.
+- Tests fail on any warning (`filterwarnings = ["error"]`): a deprecation in Polars (`is_in` with a Series of the same type) was found this way and fixed before it could break.
+
+## D15 - Violating rows shown as whole rows (2026-12-01, step 1.4)
+
+**Decision:** for a failed rule the result keeps the first 5 violating rows, each with its position in the dataset (from 0) and all its values.
+
+**Rationale:** the context explains the anomaly, which is what phase 3 asks the LLM to do. On Online Retail, the first row that breaks `Quantity >= 1` has `InvoiceNo` `C536379` and `Description` `Discount`: it is a cancellation, not a typo. The first negative `UnitPrice` has `Description` `Adjust bad debt`.
+
+**Rejected:** only the position and the value of the checked column. Compact, but the LLM would have no context to explain why the value is anomalous.
+
+**To watch:** on datasets with many columns the examples get long; if needed, the LLM view can trim them later without changing the engine.
