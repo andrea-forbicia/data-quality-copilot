@@ -124,6 +124,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert settings.llm_log_path == Path("logs/llm_calls.jsonl")
     assert settings.prompts_dir == Path("prompts")
     assert settings.rules_prompt_version == "v1"
+    assert settings.explain_prompt_version == "v1"
 
 
 def test_settings_from_environment_and_env_file(

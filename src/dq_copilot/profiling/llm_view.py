@@ -60,7 +60,7 @@ class LlmProfile(BaseModel):
         return self.model_dump_json(exclude_none=True)
 
 
-def _shorten(value: Value, max_length: int) -> Value:
+def shorten(value: Value, max_length: int) -> Value:
     """Truncate text longer than ``max_length``; leave other values unchanged."""
     if isinstance(value, str) and len(value) > max_length:
         return value[: max_length - len(ELLIPSIS)] + ELLIPSIS
@@ -72,10 +72,10 @@ def _column_view(column: ColumnProfile, max_length: int) -> LlmColumn:
     # then an arbitrary sample and would only waste tokens.
     repeats = any(vc.count > 1 for vc in column.top_values)
     top_values = [
-        LlmValueCount(value=_shorten(vc.value, max_length), count=vc.count)
+        LlmValueCount(value=shorten(vc.value, max_length), count=vc.count)
         for vc in column.top_values
     ]
-    examples = [_shorten(v, max_length) for v in column.examples]
+    examples = [shorten(v, max_length) for v in column.examples]
     return LlmColumn(
         name=column.name,
         type=column.logical_type or OTHER_TYPE,

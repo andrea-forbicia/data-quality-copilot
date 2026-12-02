@@ -4,10 +4,15 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import ollama
 import polars as pl
+import pytest
 
+from dq_copilot.llm.call_log import read_call_log
+from dq_copilot.llm.client import OllamaClient
+from dq_copilot.report import __main__ as command
 from dq_copilot.report.__main__ import main
-from dq_copilot.report.report import build_report, to_markdown
+from dq_copilot.report.report import RuleExplanation, build_report, to_markdown
 from dq_copilot.rules.engine import run_rules
 from dq_copilot.rules.models import RuleSet
 
@@ -128,3 +133,108 @@ def test_command_writes_markdown_and_json(tmp_path: Path) -> None:
     main([str(dataset), str(rules), "--format", "json", "--out", str(as_json)])
     # Without --null-values, "NA" is a value and the rule passes.
     assert json.loads(as_json.read_text())["summary"]["passed"] == 1
+
+
+def explained(rule_id: int, text: str = "Negative quantity.") -> RuleExplanation:
+    return RuleExplanation(
+        rule_id=rule_id,
+        explanation=text,
+        likely_cause="Probably a cancellation.",
+        suggestion="Check cancellations with a separate rule.",
+    )
+
+
+def test_markdown_explanations_section() -> None:
+    report = make_report().model_copy(
+        update={"explanations": [explained(2, "Negative\n# quantity.")]}
+    )
+
+    text = to_markdown(report)
+
+    assert "## Explanations" in text
+    assert "check them before acting" in text
+    assert "### 2. range on qty: 1 (33.33%) violating rows" in text
+    # LLM text stays on one line: it cannot open a heading of its own.
+    assert "- **What:** Negative # quantity." in text
+    assert "- **Likely cause:** Probably a cancellation." in text
+    assert "- **Suggestion:** Check cancellations with a separate rule." in text
+
+
+def test_markdown_without_explanations_has_no_section() -> None:
+    assert "## Explanations" not in to_markdown(make_report())
+    empty = make_report().model_copy(update={"explanations": []})
+    assert "## Explanations" not in to_markdown(empty)
+
+
+class FakeOllama:
+    """Stands in for ``ollama.Client`` in the command: one answer or an error."""
+
+    def __init__(self, answer: str | Exception) -> None:
+        self.answer = answer
+
+    def chat(self, **kwargs: object) -> ollama.ChatResponse:
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return ollama.ChatResponse(
+            model="qwen3.5:9b",
+            done=True,
+            done_reason="stop",
+            message=ollama.Message(role="assistant", content=self.answer),
+        )
+
+
+@pytest.fixture
+def explain_setup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[list[str], Path]:
+    """A failing rule file, settings pointing at the repo prompts and a temp log."""
+    monkeypatch.chdir(tmp_path)  # no .env here
+    monkeypatch.setenv("DQ_PROMPTS_DIR", str(Path(__file__).parents[2] / "prompts"))
+    log_path = tmp_path / "calls.jsonl"
+    monkeypatch.setenv("DQ_LLM_LOG_PATH", str(log_path))
+    dataset = tmp_path / "penguins.csv"
+    dataset.write_text("mass\n3750\nNA\n")
+    rules = tmp_path / "rules.json"
+    rules.write_text('{"rules": [{"rule": "not_null", "column": "mass"}]}')
+    return [str(dataset), str(rules), "--null-values", "NA", "--explain"], log_path
+
+
+def use_fake(monkeypatch: pytest.MonkeyPatch, answer: str | Exception) -> None:
+    monkeypatch.setattr(
+        command,
+        "OllamaClient",
+        lambda settings: OllamaClient(settings, client=FakeOllama(answer)),
+    )
+
+
+def test_command_explains_failed_rules(
+    monkeypatch: pytest.MonkeyPatch, explain_setup: tuple[list[str], Path]
+) -> None:
+    args, log_path = explain_setup
+    reply = {"explanations": [explained(1).model_dump()]}
+    use_fake(monkeypatch, json.dumps(reply))
+    out = log_path.parent / "report.md"
+
+    main([*args, "--out", str(out)])
+
+    assert "### 1. not_null on mass: 1 (50.00%) violating rows" in out.read_text()
+    (record,) = read_call_log(log_path)
+    assert record.outcome == "valid"
+
+
+def test_command_writes_the_report_when_the_llm_fails(
+    monkeypatch: pytest.MonkeyPatch, explain_setup: tuple[list[str], Path]
+) -> None:
+    args, log_path = explain_setup
+    use_fake(monkeypatch, ConnectionError("Failed to connect to Ollama"))
+    out = log_path.parent / "report.json"
+
+    with pytest.raises(SystemExit) as exit_info:
+        main([*args, "--format", "json", "--out", str(out)])
+
+    assert exit_info.value.code == 1
+    data = json.loads(out.read_text())
+    assert data["summary"]["failed"] == 1
+    assert data["explanations"] is None
+    (record,) = read_call_log(log_path)
+    assert record.outcome == "error"

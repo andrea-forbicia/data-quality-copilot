@@ -133,7 +133,7 @@ def test_check_answer_keeps_valid_rules_and_describes_the_others() -> None:
 
     checked = check_answer(content, ["id", "age"])
 
-    assert checked.rules == [UniqueRule(rule="unique", column="id")]
+    assert checked.value == [UniqueRule(rule="unique", column="id")]
     assert checked.errors[0] == (
         "rules[1].range.max: datetimes with a time zone are not supported; "
         "write YYYY-MM-DDTHH:MM:SS with no offset and no Z"
@@ -150,7 +150,7 @@ def test_check_answer_keeps_valid_rules_and_describes_the_others() -> None:
 def test_check_answer_with_the_wrong_shape(content: str) -> None:
     checked = check_answer(content, ["id"])
 
-    assert checked.rules == []
+    assert checked.value == []
     assert len(checked.errors) == 1
     assert checked.errors[0].startswith("the answer is not a JSON object")
 
