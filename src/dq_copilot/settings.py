@@ -31,6 +31,29 @@ class Settings(BaseSettings):
         description="Seconds to wait for one response; the first call also loads "
         "the model into GPU memory.",
     )
+    temperature: float = Field(
+        default=0,
+        ge=0,
+        le=2,
+        description="Sampling temperature; 0 makes the answers as repeatable as "
+        "possible.",
+    )
+    think: bool = Field(
+        default=False,
+        description="Let reasoning models think before answering. llama3.1 does "
+        "not support it.",
+    )
+    num_ctx: int = Field(
+        default=8192,
+        ge=1024,
+        description="Context window in tokens: prompt and answer together.",
+    )
+    num_predict: int = Field(
+        default=4096,
+        ge=1,
+        description="Most tokens in one answer, thinking included; a longer "
+        "answer is cut and reported as an error.",
+    )
     prompts_dir: Path = Field(
         default=Path("prompts"),
         description="Folder with the versioned prompts, relative to the working "

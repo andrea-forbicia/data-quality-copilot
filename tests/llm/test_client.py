@@ -32,10 +32,13 @@ class FakeOllama:
         return self.result
 
 
-def answer(content: str, thinking: str | None = None) -> ollama.ChatResponse:
+def answer(
+    content: str, thinking: str | None = None, done_reason: str = "stop"
+) -> ollama.ChatResponse:
     return ollama.ChatResponse(
         model="qwen3.5:9b",
         done=True,
+        done_reason=done_reason,
         prompt_eval_count=12,
         eval_count=3,
         message=ollama.Message(role="assistant", content=content, thinking=thinking),
@@ -49,13 +52,39 @@ def test_chat_returns_text_tokens_and_latency() -> None:
     response = client.chat([{"role": "user", "content": "hi"}])
 
     assert fake.calls == [
-        {"model": "gemma4:12b", "messages": [{"role": "user", "content": "hi"}]}
+        {
+            "model": "gemma4:12b",
+            "messages": [{"role": "user", "content": "hi"}],
+            "format": None,
+            "think": False,
+            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 4096},
+        }
     ]
     assert response.model == "gemma4:12b"
     assert response.content == '{"rules": []}'
     assert response.thinking == "Let me look"
     assert (response.prompt_tokens, response.output_tokens) == (12, 3)
     assert response.latency_s >= 0
+
+
+def test_chat_sends_schema_and_generation_settings() -> None:
+    fake = FakeOllama(answer('{"rules": []}'))
+    settings = Settings(temperature=0.5, think=True, num_ctx=4096, num_predict=100)
+    schema = {"type": "object", "properties": {"rules": {"type": "array"}}}
+
+    OllamaClient(settings, client=fake).chat([], schema=schema)
+
+    (call,) = fake.calls
+    assert call["format"] == schema
+    assert call["think"] is True
+    assert call["options"] == {"temperature": 0.5, "num_ctx": 4096, "num_predict": 100}
+
+
+def test_truncated_answer_is_an_error() -> None:
+    fake = FakeOllama(answer('{"rules": [{"rule": "uni', done_reason="length"))
+
+    with pytest.raises(LlmError, match="answer cut after 3 tokens"):
+        OllamaClient(Settings(), client=fake).chat([])
 
 
 @pytest.mark.parametrize(
@@ -81,6 +110,8 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert str(settings.ollama_url) == "http://localhost:11434/"
     assert settings.model == "qwen3.5:9b"
     assert settings.request_timeout_s == 300
+    assert (settings.temperature, settings.think) == (0, False)
+    assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
     assert settings.prompts_dir == Path("prompts")
     assert settings.rules_prompt_version == "v1"
 
@@ -105,6 +136,10 @@ def test_settings_from_environment_and_env_file(
         ("DQ_REQUEST_TIMEOUT_S", "abc"),
         ("DQ_REQUEST_TIMEOUT_S", "0"),
         ("DQ_MODEL", ""),
+        ("DQ_TEMPERATURE", "-1"),
+        ("DQ_THINK", "maybe"),
+        ("DQ_NUM_CTX", "512"),
+        ("DQ_NUM_PREDICT", "0"),
         ("DQ_RULES_PROMPT_VERSION", "1"),
         ("DQ_RULES_PROMPT_VERSION", "../v1"),
     ],

@@ -1,14 +1,17 @@
 """Thin wrapper around the official ``ollama`` client.
 
-It reads the model, URL and timeout from ``Settings``, measures the latency and
-returns the fields the rest of the project needs (text, token counts, latency)
-in one small model. Every failure of the call becomes an ``LlmError``, so the
-callers handle one exception type.
+It reads the model, URL, timeout and generation options from ``Settings``,
+measures the latency and returns the fields the rest of the project needs (text,
+token counts, latency) in one small model. A JSON schema passed as ``schema``
+becomes Ollama structured output: the answer is constrained to that shape. Every
+failure of the call, a truncated answer included, becomes an ``LlmError``, so
+the callers handle one exception type.
 """
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import httpx
 import ollama
@@ -19,6 +22,7 @@ from dq_copilot.settings import Settings
 logger = logging.getLogger(__name__)
 
 Message = dict[str, str]
+JsonSchema = Mapping[str, Any]
 
 
 class LlmError(Exception):
@@ -43,16 +47,34 @@ class OllamaClient:
 
     def __init__(self, settings: Settings, client: ollama.Client | None = None) -> None:
         self.model = settings.model
+        self.think = settings.think
+        self.options = {
+            "temperature": settings.temperature,
+            "num_ctx": settings.num_ctx,
+            "num_predict": settings.num_predict,
+        }
         # The client can be replaced in tests, so unit tests never call the LLM.
         self._client = client or ollama.Client(
             host=str(settings.ollama_url), timeout=settings.request_timeout_s
         )
 
-    def chat(self, messages: Sequence[Message]) -> LlmResponse:
-        """Send the conversation and return the model's answer."""
+    def chat(
+        self, messages: Sequence[Message], schema: JsonSchema | None = None
+    ) -> LlmResponse:
+        """Send the conversation and return the model's answer.
+
+        With ``schema``, Ollama only lets the model write JSON of that shape. The
+        shape is not the meaning: the caller still validates the answer.
+        """
         start = time.perf_counter()
         try:
-            response = self._client.chat(model=self.model, messages=list(messages))
+            response = self._client.chat(
+                model=self.model,
+                messages=list(messages),
+                format=dict(schema) if schema is not None else None,
+                think=self.think,
+                options=self.options,
+            )
         except ollama.ResponseError as error:
             # For example 404 when the model has not been pulled.
             raise LlmError(f"{self.model}: {error}") from error
@@ -60,6 +82,13 @@ class OllamaClient:
             # Ollama not running, wrong URL, or no answer within the timeout.
             raise LlmError(f"{self.model}: {type(error).__name__}: {error}") from error
         latency = time.perf_counter() - start
+        if response.done_reason == "length":
+            # Cut at num_predict tokens or at the end of the context: the text is
+            # incomplete (half a JSON object), so it is an error, not an answer.
+            raise LlmError(
+                f"{self.model}: answer cut after {response.eval_count} tokens; "
+                "raise DQ_NUM_PREDICT or DQ_NUM_CTX"
+            )
 
         logger.info(
             "%s: answered in %.1fs (%s tokens in, %s out)",
