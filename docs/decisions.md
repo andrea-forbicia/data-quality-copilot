@@ -336,3 +336,25 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Accepting `Z` and dropping it: no schema change, but it assumes that UTC means the dataset's local time, allows the same rule to be written in two ways, and would still reject other offsets.
 
 **Observed in the trial (one run each, not metrics):** with the datetime fix, all three models returned only valid rules at the first attempt on both Penguins and Online Retail. The retry path is covered by unit tests with fake answers; the real trials did not need it after the fix.
+
+## D24 - JSONL call log written by the caller, with full messages (2026-12-02, step 2.5)
+
+**Context:** the project constraints ask for every LLM call to be logged (model, prompt, response, latency, tokens, validation outcome), and phase 4 must compute latency, tokens and valid-at-first-attempt rates from real runs.
+
+**Decision:**
+- **One JSONL record per call**, appended to `logs/llm_calls.jsonl` (git-ignored, path from `DQ_LLM_LOG_PATH`). The record is the Pydantic model `LlmCallRecord`: UTC timestamp, `run_id`, task, prompt id, model, generation options (temperature, context, output limit, thinking), attempt and maximum, the messages sent, the response and thinking, token counts, latency, outcome (`valid`, `invalid`, `error`) and errors. `read_call_log` reads it back; `polars.read_ndjson` and `jq` work too.
+- **Written by the caller.** `propose_rules` takes a `CallLog` as a required argument and writes one record after each attempt, failed calls included (the record is written before the `LlmError` is raised again). The attempts of one proposal share a `run_id`, also returned in `Proposal.run_id`.
+- **Full messages in every record**, system prompt included.
+- **A failed call keeps what it can.** `LlmError` now carries the latency until the failure and, for an answer cut by the token limit, the partial response, so the log shows the truncated text.
+- Writes go through a lock, one `write` per line, so records from concurrent calls (the API of phase 5) do not interleave.
+
+**Rationale:**
+- Only the caller knows the prompt id, the attempt number and whether the answer passed validation: written there, each record is complete in one line. Making `call_log` a required argument means a new caller cannot forget it; tests check that every attempt and every failure is logged.
+- Full messages make each record self-contained: the exact call can be replayed and debugged without rebuilding anything, and an accidental edit to a prompt version would show in the log. The cost is size, about 9 KB per record with the system prompt repeated, which is irrelevant for a local project.
+- JSONL is append-only and line-oriented: a crash loses at most the last line, and the file is read with standard tools.
+
+**Rejected:**
+- Logging inside `OllamaClient.chat`: no call could escape, but the client does not know the validation outcome, so it would need a second record or an update, plus prompt and attempt passed in as metadata.
+- Prompt id plus only the variable messages: a smaller log, but a record would not be enough on its own, and a changed prompt file would go unnoticed.
+
+**Observed while trying it (not metrics):** real calls with `gemma4:12b` and `llama3.1:8b` on Penguins wrote one `valid` record each. A run with `DQ_NUM_PREDICT=50` wrote an `error` record with the cut JSON text and 50 output tokens. `polars.read_ndjson` reads the file with nested messages and options as structs.
