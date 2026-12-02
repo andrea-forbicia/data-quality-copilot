@@ -384,3 +384,24 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Only the function, with no command option: less code now, but phase 2 would have no command that uses the LLM, and trying it would need a script.
 
 **Observed in the trial (one run each, not metrics):** with the hand-written rule files, all three models explained every failed rule of Online Retail (4) and Penguins at the first attempt. On Online Retail all three linked negative quantities to returns or cancellations, and `qwen3.5:9b` and `gemma4:12b` tied the negative prices to the `Adjust bad debt` rows. The models still repeat numbers taken from the input (for example `24.93%`), which the prompt allows. One suggestion was not applicable (`qwen3.5:9b`: `min: -infinity`), a reminder that the text is advice to check, as the report says.
+
+## D26 - Recorded LLM answers replayed in unit tests, failing on drift (2026-12-02, step 2.7)
+
+**Context:** the unit tests so far use hand-written fake answers, good for edge cases (a datetime with a time zone, a duplicate explanation) but not proof that the code handles what the real models write. Unit tests must never call the LLM, so CI stays free, fast and deterministic.
+
+**Decision:**
+- **Our own recording command.** `make record` (`python -m dq_copilot.llm.recording`) runs both tasks, rule proposal and violation explanation, on Penguins and Online Retail with the three models, using real Ollama calls and the `DQ_` settings. Each run is saved as one file in `tests/fixtures/llm/`, named `<dataset>__<model>__<task>.json`. A `Recording` holds the task input (the compact profile, or the report built from the hand-written rules in `examples/rules/`), the JSON schema sent, and the call log records of every attempt (D24 format: messages, options, answer, tokens, outcome, errors).
+- **Replay with a fake Ollama.** `tests/llm/test_recorded.py` runs each task again on the recorded input, with a fake client that returns the recorded answers in order.
+- **The tests fail on drift.** The messages, options and schema sent today must be identical to the recorded ones, and validation must give the same outcome and errors, attempt by attempt. A change to a prompt version, to the profile or report views, or to the schemas fails the replay tests, with a message that says to run `make record` or add a prompt version.
+
+**Rationale:**
+- The call log already records everything a replay needs, so a recording is just the task input plus its log records: no new format and no new dependency.
+- Replaying at the client level tests the real path (prompt building, schema, validation, retry loop, call log), and only the network is faked.
+- Failing on drift keeps the recordings honest: a recorded answer is used only with the input that produced it. It also enforces D21: editing `v1` breaks the tests, creating `v2` does not. The cost is brittleness, but a fresh `make record` takes about two minutes.
+- The inputs are stored in the recordings, so CI needs neither the datasets nor Ollama. The data is public (D5), and the files total about 250 KB.
+
+**Rejected:**
+- HTTP cassettes with `vcrpy` / `pytest-recording`: the standard tool, but two new dependencies, cassettes tied to the HTTP details of Ollama and of the `ollama` library, and the task input would still have to be rebuilt from datasets that are neither in the repository nor in CI.
+- Replaying the answers without comparing the messages: more robust to changes, but a recorded answer could outlive the prompt it was recorded for, and an edit to `v1` would go unnoticed.
+
+**Observed while recording (one run each, not metrics):** all 12 runs were valid at the first attempt, so no real invalid answer was captured. The retry path remains covered by the hand-written fakes. Changing one word of `prompts/propose_rules/v1/system.md` made exactly the 6 proposal replays fail; restoring it made them pass.

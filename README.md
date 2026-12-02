@@ -2,7 +2,7 @@
 
 An LLM-powered assistant that profiles a dataset, proposes data quality rules as validated structured output, runs them and explains the anomalies it finds. It runs fully locally with [Ollama](https://ollama.com).
 
-> **Status:** work in progress. Phase 1 (profiling, rule engine and report, no AI) is complete; next is phase 2, the LLM. See [`docs/roadmap.md`](docs/roadmap.md).
+> **Status:** work in progress. Phases 1 (profiling, rule engine and report, no AI) and 2 (LLM with validated structured output, retries, call log and explanations) are complete; next is phase 3, tool calling. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How it works
 

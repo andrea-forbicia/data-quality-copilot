@@ -1,0 +1,451 @@
+{
+  "task": "explain_violations",
+  "dataset": "online_retail",
+  "model": "llama3.1:8b",
+  "profile": null,
+  "report": {
+    "dataset": "Online Retail.parquet",
+    "rows": 541909,
+    "columns": [
+      "InvoiceNo",
+      "StockCode",
+      "Description",
+      "Quantity",
+      "InvoiceDate",
+      "UnitPrice",
+      "CustomerID",
+      "Country"
+    ],
+    "summary": {
+      "rules": 9,
+      "passed": 5,
+      "failed": 4,
+      "errors": 0
+    },
+    "results": [
+      {
+        "rule": {
+          "rule": "row_count",
+          "min": 500000,
+          "max": 600000
+        },
+        "outcome": "passed",
+        "violating_rows": null,
+        "examples": [],
+        "message": "541909 rows"
+      },
+      {
+        "rule": {
+          "rule": "type",
+          "column": "InvoiceDate",
+          "expected": "datetime"
+        },
+        "outcome": "passed",
+        "violating_rows": null,
+        "examples": [],
+        "message": "column type is datetime"
+      },
+      {
+        "rule": {
+          "rule": "type",
+          "column": "CustomerID",
+          "expected": "integer"
+        },
+        "outcome": "passed",
+        "violating_rows": null,
+        "examples": [],
+        "message": "column type is integer"
+      },
+      {
+        "rule": {
+          "rule": "not_null",
+          "column": "CustomerID",
+          "max_null_pct": 5.0
+        },
+        "outcome": "failed",
+        "violating_rows": 135080,
+        "examples": [
+          {
+            "row": 622,
+            "values": {
+              "InvoiceNo": "536414",
+              "StockCode": "22139",
+              "Description": null,
+              "Quantity": 56,
+              "InvoiceDate": "2010-12-01T11:52:00",
+              "UnitPrice": 0.0,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 1443,
+            "values": {
+              "InvoiceNo": "536544",
+              "StockCode": "21773",
+              "Description": "DECORATIVE ROSE BATHROOM BOTTLE",
+              "Quantity": 1,
+              "InvoiceDate": "2010-12-01T14:32:00",
+              "UnitPrice": 2.51,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 1444,
+            "values": {
+              "InvoiceNo": "536544",
+              "StockCode": "21774",
+              "Description": "DECORATIVE CATS BATHROOM BOTTLE",
+              "Quantity": 2,
+              "InvoiceDate": "2010-12-01T14:32:00",
+              "UnitPrice": 2.51,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 1445,
+            "values": {
+              "InvoiceNo": "536544",
+              "StockCode": "21786",
+              "Description": "POLKADOT RAIN HAT ",
+              "Quantity": 4,
+              "InvoiceDate": "2010-12-01T14:32:00",
+              "UnitPrice": 0.85,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 1446,
+            "values": {
+              "InvoiceNo": "536544",
+              "StockCode": "21787",
+              "Description": "RAIN PONCHO RETROSPOT",
+              "Quantity": 2,
+              "InvoiceDate": "2010-12-01T14:32:00",
+              "UnitPrice": 1.66,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          }
+        ],
+        "message": "24.93% nulls, at most 5.0% allowed"
+      },
+      {
+        "rule": {
+          "rule": "not_null",
+          "column": "Description",
+          "max_null_pct": 1.0
+        },
+        "outcome": "passed",
+        "violating_rows": 1454,
+        "examples": [],
+        "message": "0.27% nulls, at most 1.0% allowed"
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "Quantity",
+          "min": 1,
+          "max": null
+        },
+        "outcome": "failed",
+        "violating_rows": 10624,
+        "examples": [
+          {
+            "row": 141,
+            "values": {
+              "InvoiceNo": "C536379",
+              "StockCode": "D",
+              "Description": "Discount",
+              "Quantity": -1,
+              "InvoiceDate": "2010-12-01T09:41:00",
+              "UnitPrice": 27.5,
+              "CustomerID": 14527,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 154,
+            "values": {
+              "InvoiceNo": "C536383",
+              "StockCode": "35004C",
+              "Description": "SET OF 3 COLOURED  FLYING DUCKS",
+              "Quantity": -1,
+              "InvoiceDate": "2010-12-01T09:49:00",
+              "UnitPrice": 4.65,
+              "CustomerID": 15311,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 235,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "22556",
+              "Description": "PLASTERS IN TIN CIRCUS PARADE ",
+              "Quantity": -12,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 1.65,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 236,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "21984",
+              "Description": "PACK OF 12 PINK PAISLEY TISSUES ",
+              "Quantity": -24,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 0.29,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 237,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "21983",
+              "Description": "PACK OF 12 BLUE PAISLEY TISSUES ",
+              "Quantity": -24,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 0.29,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          }
+        ],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "UnitPrice",
+          "min": 0,
+          "max": null
+        },
+        "outcome": "failed",
+        "violating_rows": 2,
+        "examples": [
+          {
+            "row": 299983,
+            "values": {
+              "InvoiceNo": "A563186",
+              "StockCode": "B",
+              "Description": "Adjust bad debt",
+              "Quantity": 1,
+              "InvoiceDate": "2011-08-12T14:51:00",
+              "UnitPrice": -11062.06,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 299984,
+            "values": {
+              "InvoiceNo": "A563187",
+              "StockCode": "B",
+              "Description": "Adjust bad debt",
+              "Quantity": 1,
+              "InvoiceDate": "2011-08-12T14:52:00",
+              "UnitPrice": -11062.06,
+              "CustomerID": null,
+              "Country": "United Kingdom"
+            }
+          }
+        ],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "InvoiceDate",
+          "min": "2010-12-01",
+          "max": "2011-12-31"
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "regex",
+          "column": "InvoiceNo",
+          "pattern": "[0-9]{6}"
+        },
+        "outcome": "failed",
+        "violating_rows": 9291,
+        "examples": [
+          {
+            "row": 141,
+            "values": {
+              "InvoiceNo": "C536379",
+              "StockCode": "D",
+              "Description": "Discount",
+              "Quantity": -1,
+              "InvoiceDate": "2010-12-01T09:41:00",
+              "UnitPrice": 27.5,
+              "CustomerID": 14527,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 154,
+            "values": {
+              "InvoiceNo": "C536383",
+              "StockCode": "35004C",
+              "Description": "SET OF 3 COLOURED  FLYING DUCKS",
+              "Quantity": -1,
+              "InvoiceDate": "2010-12-01T09:49:00",
+              "UnitPrice": 4.65,
+              "CustomerID": 15311,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 235,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "22556",
+              "Description": "PLASTERS IN TIN CIRCUS PARADE ",
+              "Quantity": -12,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 1.65,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 236,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "21984",
+              "Description": "PACK OF 12 PINK PAISLEY TISSUES ",
+              "Quantity": -24,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 0.29,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          },
+          {
+            "row": 237,
+            "values": {
+              "InvoiceNo": "C536391",
+              "StockCode": "21983",
+              "Description": "PACK OF 12 BLUE PAISLEY TISSUES ",
+              "Quantity": -24,
+              "InvoiceDate": "2010-12-01T10:24:00",
+              "UnitPrice": 0.29,
+              "CustomerID": 17548,
+              "Country": "United Kingdom"
+            }
+          }
+        ],
+        "message": null
+      }
+    ],
+    "explanations": null
+  },
+  "schema_sent": {
+    "$defs": {
+      "RuleExplanation": {
+        "additionalProperties": false,
+        "description": "The LLM's explanation of one failed rule (step 2.6).\n\n``rule_id`` is the rule's number in the report, from 1. Counts are not part\nof the explanation: the report shows them from the engine's results.",
+        "properties": {
+          "rule_id": {
+            "description": "Number of the failed rule in the report.",
+            "minimum": 1,
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "explanation": {
+            "description": "What is wrong in the data.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Explanation",
+            "type": "string"
+          },
+          "likely_cause": {
+            "description": "Why it probably happened.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Likely Cause",
+            "type": "string"
+          },
+          "suggestion": {
+            "description": "What to do about it.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "explanation",
+          "likely_cause",
+          "suggestion"
+        ],
+        "title": "RuleExplanation",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "The answer the model must give; its JSON schema is the structured output.",
+    "properties": {
+      "explanations": {
+        "items": {
+          "$ref": "#/$defs/RuleExplanation"
+        },
+        "title": "Explanations",
+        "type": "array"
+      }
+    },
+    "required": [
+      "explanations"
+    ],
+    "title": "ExplanationSet",
+    "type": "object"
+  },
+  "records": [
+    {
+      "timestamp": "2026-12-02T19:39:37.870121Z",
+      "run_id": "0909e6fd090047c89b71abce102a4fc7",
+      "task": "explain_violations",
+      "prompt_id": "explain_violations/v1",
+      "model": "llama3.1:8b",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096,
+        "think": false
+      },
+      "attempt": 1,
+      "max_attempts": 3,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a data quality analyst. Data quality rules were run on a dataset, and some of them found violating rows. You explain each violation to a data engineer: what is wrong in the data, why it probably happened, and what to do about it.\n\n# The input\n\nThe input is a JSON object with:\n\n- `dataset`: the file name.\n- `rows`: number of rows in the dataset.\n- `summary`: how many rules passed, failed, or could not be applied.\n- `violations`: one object per failed rule, with `rule_id` (its number in the report), `rule` (the rule as JSON), `violating_rows` and `violating_pct` (how many rows break it), and `examples` (a few violating rows, each with its position `row` and all its `values`). Rules that check the whole column or dataset (`type`, `row_count`) have no violating rows; they have a `message` instead, such as `column type is string`. Long text values are truncated and end with `…`.\n\nThe rule types are: `not_null` (no nulls, or at most `max_null_pct` percent), `unique` (no repeated values), `range` (values between `min` and `max`, both included), `allowed_values` (values from a list), `regex` (the whole value matches `pattern`), `type` (the column has the logical type `expected`), `row_count` (the dataset has between `min` and `max` rows). Nulls are checked only by `not_null`.\n\n# How to explain\n\n- Explain every violation in the input exactly once, using its `rule_id`. Do not explain rules that are not in `violations`.\n- Base every statement on the rule and the example rows. Look at the other columns of the examples for a pattern: they often show why a value breaks the rule.\n- Do not write counts, percentages or other numbers that are not in the input. The report already shows the exact counts next to your text.\n- The cause is a hypothesis: say \"probably\" or \"possibly\" unless the examples prove it.\n- The rule itself may be wrong, for example too strict for valid data. If the examples suggest so, say it and suggest how to change the rule.\n- Be concise: one to three sentences for each field. Write in English.\n\n# Answer format\n\nAnswer with one JSON object and nothing else: no text before or after it, no Markdown. The object has one field, `explanations`, a list with one object per violation:\n\n- `rule_id`: the `rule_id` of the violation.\n- `explanation`: what is wrong in the data.\n- `likely_cause`: why it probably happened.\n- `suggestion`: what to do: fix the data, change the rule, or investigate further.\n\nExample for a different dataset:\n\n```json\n{\n  \"explanations\": [\n    {\n      \"rule_id\": 2,\n      \"explanation\": \"Some orders have a negative amount, and all the examples have the status 'refund'.\",\n      \"likely_cause\": \"Refunds are probably stored as orders with a negative amount, so they are valid data that the rule does not expect.\",\n      \"suggestion\": \"Keep refunds out of this rule, for example by checking them with a separate rule, or store them in their own table.\"\n    }\n  ]\n}\n```\n"
+        },
+        {
+          "role": "user",
+          "content": "Explain the violations found in this data quality report:\n\n{\"dataset\":\"Online Retail.parquet\",\"rows\":541909,\"summary\":{\"rules\":9,\"passed\":5,\"failed\":4,\"errors\":0},\"violations\":[{\"rule_id\":4,\"rule\":{\"rule\":\"not_null\",\"column\":\"CustomerID\",\"max_null_pct\":5.0},\"violating_rows\":135080,\"violating_pct\":24.93,\"examples\":[{\"row\":622,\"values\":{\"InvoiceNo\":\"536414\",\"StockCode\":\"22139\",\"Description\":null,\"Quantity\":56,\"InvoiceDate\":\"2010-12-01T11:52:00\",\"UnitPrice\":0.0,\"CustomerID\":null,\"Country\":\"United Kingdom\"}},{\"row\":1443,\"values\":{\"InvoiceNo\":\"536544\",\"StockCode\":\"21773\",\"Description\":\"DECORATIVE ROSE BATHROOM BOTTLE\",\"Quantity\":1,\"InvoiceDate\":\"2010-12-01T14:32:00\",\"UnitPrice\":2.51,\"CustomerID\":null,\"Country\":\"United Kingdom\"}},{\"row\":1444,\"values\":{\"InvoiceNo\":\"536544\",\"StockCode\":\"21774\",\"Description\":\"DECORATIVE CATS BATHROOM BOTTLE\",\"Quantity\":2,\"InvoiceDate\":\"2010-12-01T14:32:00\",\"UnitPrice\":2.51,\"CustomerID\":null,\"Country\":\"United Kingdom\"}},{\"row\":1445,\"values\":{\"InvoiceNo\":\"536544\",\"StockCode\":\"21786\",\"Description\":\"POLKADOT RAIN HAT \",\"Quantity\":4,\"InvoiceDate\":\"2010-12-01T14:32:00\",\"UnitPrice\":0.85,\"CustomerID\":null,\"Country\":\"United Kingdom\"}},{\"row\":1446,\"values\":{\"InvoiceNo\":\"536544\",\"StockCode\":\"21787\",\"Description\":\"RAIN PONCHO RETROSPOT\",\"Quantity\":2,\"InvoiceDate\":\"2010-12-01T14:32:00\",\"UnitPrice\":1.66,\"CustomerID\":null,\"Country\":\"United Kingdom\"}}],\"message\":\"24.93% nulls, at most 5.0% allowed\"},{\"rule_id\":6,\"rule\":{\"rule\":\"range\",\"column\":\"Quantity\",\"min\":1},\"violating_rows\":10624,\"violating_pct\":1.96,\"examples\":[{\"row\":141,\"values\":{\"InvoiceNo\":\"C536379\",\"StockCode\":\"D\",\"Description\":\"Discount\",\"Quantity\":-1,\"InvoiceDate\":\"2010-12-01T09:41:00\",\"UnitPrice\":27.5,\"CustomerID\":14527,\"Country\":\"United Kingdom\"}},{\"row\":154,\"values\":{\"InvoiceNo\":\"C536383\",\"StockCode\":\"35004C\",\"Description\":\"SET OF 3 COLOURED  FLYING DUCKS\",\"Quantity\":-1,\"InvoiceDate\":\"2010-12-01T09:49:00\",\"UnitPrice\":4.65,\"CustomerID\":15311,\"Country\":\"United Kingdom\"}},{\"row\":235,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"22556\",\"Description\":\"PLASTERS IN TIN CIRCUS PARADE \",\"Quantity\":-12,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":1.65,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}},{\"row\":236,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"21984\",\"Description\":\"PACK OF 12 PINK PAISLEY TISSUES \",\"Quantity\":-24,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":0.29,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}},{\"row\":237,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"21983\",\"Description\":\"PACK OF 12 BLUE PAISLEY TISSUES \",\"Quantity\":-24,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":0.29,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}}]},{\"rule_id\":7,\"rule\":{\"rule\":\"range\",\"column\":\"UnitPrice\",\"min\":0},\"violating_rows\":2,\"violating_pct\":0.0,\"examples\":[{\"row\":299983,\"values\":{\"InvoiceNo\":\"A563186\",\"StockCode\":\"B\",\"Description\":\"Adjust bad debt\",\"Quantity\":1,\"InvoiceDate\":\"2011-08-12T14:51:00\",\"UnitPrice\":-11062.06,\"CustomerID\":null,\"Country\":\"United Kingdom\"}},{\"row\":299984,\"values\":{\"InvoiceNo\":\"A563187\",\"StockCode\":\"B\",\"Description\":\"Adjust bad debt\",\"Quantity\":1,\"InvoiceDate\":\"2011-08-12T14:52:00\",\"UnitPrice\":-11062.06,\"CustomerID\":null,\"Country\":\"United Kingdom\"}}]},{\"rule_id\":9,\"rule\":{\"rule\":\"regex\",\"column\":\"InvoiceNo\",\"pattern\":\"[0-9]{6}\"},\"violating_rows\":9291,\"violating_pct\":1.71,\"examples\":[{\"row\":141,\"values\":{\"InvoiceNo\":\"C536379\",\"StockCode\":\"D\",\"Description\":\"Discount\",\"Quantity\":-1,\"InvoiceDate\":\"2010-12-01T09:41:00\",\"UnitPrice\":27.5,\"CustomerID\":14527,\"Country\":\"United Kingdom\"}},{\"row\":154,\"values\":{\"InvoiceNo\":\"C536383\",\"StockCode\":\"35004C\",\"Description\":\"SET OF 3 COLOURED  FLYING DUCKS\",\"Quantity\":-1,\"InvoiceDate\":\"2010-12-01T09:49:00\",\"UnitPrice\":4.65,\"CustomerID\":15311,\"Country\":\"United Kingdom\"}},{\"row\":235,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"22556\",\"Description\":\"PLASTERS IN TIN CIRCUS PARADE \",\"Quantity\":-12,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":1.65,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}},{\"row\":236,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"21984\",\"Description\":\"PACK OF 12 PINK PAISLEY TISSUES \",\"Quantity\":-24,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":0.29,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}},{\"row\":237,\"values\":{\"InvoiceNo\":\"C536391\",\"StockCode\":\"21983\",\"Description\":\"PACK OF 12 BLUE PAISLEY TISSUES \",\"Quantity\":-24,\"InvoiceDate\":\"2010-12-01T10:24:00\",\"UnitPrice\":0.29,\"CustomerID\":17548,\"Country\":\"United Kingdom\"}}]}]}\n"
+        }
+      ],
+      "response": "{\n  \"explanations\": [\n    {\n      \"rule_id\": 4,\n      \"explanation\": \"The CustomerID column has 24.93% nulls, which is more than the 5.0% allowed.\",\n      \"likely_cause\": \"The data probably contains a lot of new customers or customers that were not yet known when the data was loaded.\",\n      \"suggestion\": \"Increase the allowed null percentage or investigate why so many customers are missing.\"\n    },\n    {\n      \"rule_id\": 6,\n      \"explanation\": \"Some orders have a negative quantity, which is not allowed.\",\n      \"likely_cause\": \"These orders probably represent returns or refunds, and the quantity is negative to indicate that the item was returned.\",\n      \"suggestion\": \"Keep returns and refunds out of this rule, for example by checking them with a separate rule, or store them in their own table.\"\n    },\n    {\n      \"rule_id\": 7,\n      \"explanation\": \"Two orders have a negative unit price, which is not allowed.\",\n      \"likely_cause\": \"These orders probably represent adjustments to the bad debt, and the unit price is negative to indicate that the item was removed from the invoice.\",\n      \"suggestion\": \"Keep adjustments to the bad debt out of this rule, for example by checking them with a separate rule, or store them in their own table.\"\n    },\n    {\n      \"rule_id\": 9,\n      \"explanation\": \"9291 orders have an InvoiceNo that does not match the pattern [0-9]{6}, which is the expected format for InvoiceNo.\",\n      \"likely_cause\": \"The data probably contains some old or special invoices that were not formatted correctly.\",\n      \"suggestion\": \"Check the data and see if these invoices are valid or if the rule is too strict. If the rule is too strict, consider relaxing it or removing it.\"\n    }\n  ]\n}",
+      "thinking": null,
+      "prompt_tokens": 2129,
+      "output_tokens": 402,
+      "latency_s": 8.79771386199991,
+      "outcome": "valid",
+      "errors": []
+    }
+  ]
+}
