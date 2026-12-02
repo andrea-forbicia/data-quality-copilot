@@ -97,9 +97,17 @@ def _check_min_max(rule: "RangeRule | RowCountRule") -> None:
 
 
 class BaseRule(BaseModel):
-    """Settings shared by every rule."""
+    """Settings shared by every rule.
+
+    ``rule`` is declared here so that it is the first field of every rule type;
+    each subclass narrows it to its own literal. The order matters: Ollama turns
+    the JSON schema into a grammar that fixes the order of the properties, and
+    the model writes ``rule`` first (see D22).
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule: str
 
 
 class ColumnRule(BaseRule):
