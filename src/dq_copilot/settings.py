@@ -5,12 +5,14 @@ defaults below are listed in ``.env.example``. Values are validated when the
 settings are loaded, so a wrong value fails at start-up, not in the middle of a run.
 """
 
+from pathlib import Path
+
 from pydantic import AnyHttpUrl, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Settings of the LLM client."""
+    """Settings of the LLM client and its prompts."""
 
     model_config = SettingsConfigDict(
         env_prefix="DQ_", env_file=".env", extra="ignore", frozen=True
@@ -28,4 +30,15 @@ class Settings(BaseSettings):
         gt=0,
         description="Seconds to wait for one response; the first call also loads "
         "the model into GPU memory.",
+    )
+    prompts_dir: Path = Field(
+        default=Path("prompts"),
+        description="Folder with the versioned prompts, relative to the working "
+        "directory unless absolute.",
+    )
+    rules_prompt_version: str = Field(
+        default="v1",
+        pattern=r"^v[1-9][0-9]*$",
+        description="Version of the prompt that proposes rules, a folder under "
+        "prompts/propose_rules/.",
     )
