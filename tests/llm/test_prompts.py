@@ -6,6 +6,7 @@ from typing import get_args
 
 import pytest
 
+from dq_copilot.llm.explain import ExplanationSet
 from dq_copilot.llm.prompts import PromptError, load_prompt
 from dq_copilot.logical_types import LogicalType
 from dq_copilot.profiling.llm_view import LlmColumn, LlmProfile
@@ -152,3 +153,16 @@ def test_retry_message_needs_a_retry_file(tmp_path: Path) -> None:
     assert prompt.retry is None
     with pytest.raises(PromptError, match="no retry.md"):
         prompt.retry_message(errors="x")
+
+
+def test_explain_violations_v1_example_and_rule_types() -> None:
+    text = (PROMPTS_DIR / "explain_violations" / "v1" / "system.md").read_text()
+    (example,) = re.findall(r"```json\n(.*?)```", text, flags=re.DOTALL)
+
+    ExplanationSet.model_validate_json(example)
+    for model in RULE_MODELS:
+        (rule_type,) = get_args(model.model_fields["rule"].annotation)
+        assert f"`{rule_type}`" in text
+    prompt = load_prompt(PROMPTS_DIR, "explain_violations", "v1")
+    assert prompt.placeholders == {"report"}
+    assert prompt.retry is not None

@@ -5,15 +5,23 @@ explanations, evaluation, API). ``to_markdown`` only renders it for a reader.
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from dq_copilot.rules.engine import Outcome, RuleResult
 
 MAX_CELL_LENGTH = 60
+MAX_EXPLANATION_LENGTH = 800
 MISSING = "—"
+
+ExplanationText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=MAX_EXPLANATION_LENGTH
+    ),
+]
 
 
 class Summary(BaseModel):
@@ -27,6 +35,21 @@ class Summary(BaseModel):
     errors: int
 
 
+class RuleExplanation(BaseModel):
+    """The LLM's explanation of one failed rule (step 2.6).
+
+    ``rule_id`` is the rule's number in the report, from 1. Counts are not part
+    of the explanation: the report shows them from the engine's results.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule_id: int = Field(ge=1, description="Number of the failed rule in the report.")
+    explanation: ExplanationText = Field(description="What is wrong in the data.")
+    likely_cause: ExplanationText = Field(description="Why it probably happened.")
+    suggestion: ExplanationText = Field(description="What to do about it.")
+
+
 class Report(BaseModel):
     """Results of a rule set on one dataset."""
 
@@ -37,6 +60,8 @@ class Report(BaseModel):
     columns: list[str]
     summary: Summary
     results: list[RuleResult]
+    # None: no explanation was asked for; []: asked, but none is available.
+    explanations: list[RuleExplanation] | None = None
 
 
 def build_report(dataset: str, df: pl.DataFrame, results: list[RuleResult]) -> Report:
@@ -137,4 +162,38 @@ def to_markdown(report: Report) -> str:
             ["row", *[_cell(n) for n in names]],
             [[str(e.row), *[_cell(e.values[n]) for n in names]] for e in r.examples],
         )
+    lines += _explanations(report)
     return "\n".join(lines) + "\n"
+
+
+def _one_line(text: str) -> str:
+    """Text of the LLM on one line, so it cannot start a heading or a table."""
+    return " ".join(text.split())
+
+
+def _explanations(report: Report) -> list[str]:
+    if not report.explanations:
+        return []
+    lines = [
+        "",
+        "## Explanations",
+        "",
+        "_Written by an LLM from the rules and the example rows; "
+        "check them before acting._",
+    ]
+    for e in report.explanations:
+        r = report.results[e.rule_id - 1]
+        title = f"{e.rule_id}. {r.rule.rule}"
+        if column := getattr(r.rule, "column", None):
+            title += f" on {column}"
+        if r.violating_rows is not None:
+            title += f": {_violations(r, report.rows)} violating rows"
+        lines += [
+            "",
+            f"### {_one_line(title)}",
+            "",
+            f"- **What:** {_one_line(e.explanation)}",
+            f"- **Likely cause:** {_one_line(e.likely_cause)}",
+            f"- **Suggestion:** {_one_line(e.suggestion)}",
+        ]
+    return lines

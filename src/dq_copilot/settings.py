@@ -76,3 +76,9 @@ class Settings(BaseSettings):
         description="Version of the prompt that proposes rules, a folder under "
         "prompts/propose_rules/.",
     )
+    explain_prompt_version: str = Field(
+        default="v1",
+        pattern=r"^v[1-9][0-9]*$",
+        description="Version of the prompt that explains violations, a folder "
+        "under prompts/explain_violations/.",
+    )

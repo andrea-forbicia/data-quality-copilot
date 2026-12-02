@@ -358,3 +358,29 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Prompt id plus only the variable messages: a smaller log, but a record would not be enough on its own, and a changed prompt file would go unnoticed.
 
 **Observed while trying it (not metrics):** real calls with `gemma4:12b` and `llama3.1:8b` on Penguins wrote one `valid` record each. A run with `DQ_NUM_PREDICT=50` wrote an `error` record with the cut JSON text and 50 output tokens. `polars.read_ndjson` reads the file with nested messages and options as structs.
+
+## D25 - Structured explanations per failed rule, `--explain` option, shared retry loop (2026-12-02, step 2.6)
+
+**Context:** step 2.6 asks the LLM to explain in natural language the violations found by the engine. The main risk of generated text is that it states facts the data does not support (invented numbers or causes), and the project constraints ask for every LLM answer to be validated by a Pydantic model.
+
+**Decision:**
+- **Structured output, one explanation per failed rule.** The model answers `{"explanations": [...]}`; each item is a `RuleExplanation` with `rule_id` (the rule's number in the report, from 1), `explanation`, `likely_cause` and `suggestion`, each 1 to 800 characters after trimming. `rule_id` is the first field, for the reason in D22.
+- **Coverage is checked.** `check_explanations` keeps the valid items and reports as errors an unknown `rule_id`, a rule explained twice and every failed rule left without an explanation. The errors go back to the model like those of rule proposals.
+- **A compact, grounded input.** `to_report_view` sends only the failed rules: the rule, violating rows and their share, up to 5 example rows (long text truncated) or the engine's message for `type` and `row_count`, plus the summary. Passed rules and rules that could not be applied are left out. With no failed rule there is no call at all.
+- **Numbers come from the engine.** The Markdown shows the counts from the engine's results next to the text, and the prompt tells the model not to write numbers that are not in the input.
+- **In the report.** `Report.explanations` is `None` when no explanation was requested and a list otherwise. The Markdown gets an "Explanations" section with a note that an LLM wrote it, and the LLM text is put on one line, so it cannot open a heading or a table.
+- **`--explain` option** of `python -m dq_copilot.report`, with model and settings from `DQ_`. If the LLM cannot be reached, the report is still written without explanations, the error is logged and the exit status is 1.
+- **Shared retry loop.** The loop of step 2.4 moved from `propose.py` to `dq_copilot.llm.retry.ask_with_retries`, generic over the value a `check` function extracts from an answer; both tasks use it, together with the call log of step 2.5. A new prompt `prompts/explain_violations/v1/` has system, user and retry messages, and `DQ_EXPLAIN_PROMPT_VERSION` selects its version.
+
+**Rationale:**
+- Structured explanations can be checked: every failed rule is covered exactly once, and the retry has something precise to correct. Free text could only be checked for being non-empty.
+- Keeping the counts out of the model's job removes the most likely hallucination: a wrong number in an otherwise plausible sentence.
+- The example rows kept in D15 carry the context: in the trial the models read the `C` prefix of the invoice and the `Adjust bad debt` description from them.
+- One retry loop for every task means one place to test and one log format, and phase 3 can reuse it.
+- `--explain` shows the result of phase 2 with one command, and without it the command is unchanged and never calls the LLM.
+
+**Rejected:**
+- Free Markdown text in a Pydantic wrapper: more natural to read and less code, but coverage cannot be checked, the model writes the numbers itself and a retry has little to correct.
+- Only the function, with no command option: less code now, but phase 2 would have no command that uses the LLM, and trying it would need a script.
+
+**Observed in the trial (one run each, not metrics):** with the hand-written rule files, all three models explained every failed rule of Online Retail (4) and Penguins at the first attempt. On Online Retail all three linked negative quantities to returns or cancellations, and `qwen3.5:9b` and `gemma4:12b` tied the negative prices to the `Adjust bad debt` rows. The models still repeat numbers taken from the input (for example `24.93%`), which the prompt allows. One suggestion was not applicable (`qwen3.5:9b`: `min: -infinity`), a reminder that the text is advice to check, as the report says.
