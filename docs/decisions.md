@@ -301,7 +301,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - **A truncated answer is an error.** If Ollama stops with `done_reason="length"`, the client raises `LlmError`: half a JSON object is not an answer.
 
 **Rationale:**
-- Structured output fixes the *shape*: the answer always parses as JSON with the right fields and rule types. It cannot express the *meaning*: `min <= max`, a regex that compiles, an ISO date without a time zone. Pydantic stays the judge, and the retry of step 2.4 handles what it rejects. In the trial, `qwen3.5:9b` on Online Retail wrote a datetime ending in `Z`: a valid string for the grammar, rejected by the model.
+- Structured output fixes the *shape*: the answer always parses as JSON with the right fields and rule types. It cannot express the *meaning*: `min <= max`, a regex that compiles, an ISO date without a time zone. Pydantic stays the judge, and the retry of step 2.4 handles what it rejects. In the trial, `qwen3.5:9b` on Online Retail wrote a datetime ending in `Z`: a valid string for the grammar, rejected by the model. *(Corrected in D23: the grammar itself forced the `Z`.)*
 - Reordering the models keeps a single source of truth: no code rewrites the schema, and rule files and reports also show `rule` first.
 - **Thinking off by default:** in the first try `gemma4:12b` with thinking spent the whole context on reasoning and returned empty content. Without thinking, answers are faster and use fewer tokens. It stays a setting, so phase 4 can measure the quality with and without it. `llama3.1:8b` accepts `think=false` and refuses `think=true` (an `LlmError`).
 - **Context and output limit:** Ollama's default context (4096 tokens) holds prompt *and* answer. With a ~2,000-token prompt, `gemma4:12b` was cut in the middle of the JSON. Without an output limit, `llama3.1:8b` once repeated rules until the 600 s timeout. 8192 tokens of context leave room for larger profiles, and a limit turns a loop into a fast error.
@@ -312,3 +312,27 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Thinking on by default: maybe better rules (not measured), but slower, and it needs more context and a higher output limit.
 
 **Observed in the trial (one run each, not metrics):** with the default settings all three models returned rules that validate on Penguins, and so did `gemma4:12b` and `llama3.1:8b` on Online Retail. Some rules are semantically weak (for example `unique` on `species` from `llama3.1:8b`): measuring this is the job of phase 4.
+
+## D23 - Per-rule validation, retry with the errors, columns checked, datetime schema fixed (2026-12-02, step 2.4)
+
+**Context:** step 2.3 sends the `RuleSet` schema to Ollama, which fixes the shape of the answer but not its meaning. Step 2.4 validates every answer with Pydantic and, when it is invalid, sends the errors back to the model, up to a configurable number of attempts.
+
+**Decision:**
+- **Per-rule validation.** `check_answer` reads the `rules` list and validates every rule on its own (`TypeAdapter(Rule).validate_json`, the same strict checks as a rule file). The valid rules are kept; each error becomes one line the model can act on, such as `rules[1].range: min must not be greater than max`. An answer that is not even a JSON object with a `rules` list is one error and no rules.
+- **Retry as a continuation of the conversation.** If an answer has errors, the next call adds the model's answer as an assistant message and the errors as a user message (`prompts/propose_rules/v1/retry.md`), asking for the whole corrected list. After `DQ_MAX_ATTEMPTS` calls (default 3) the valid rules of the last answer are kept, and the errors of the rejected ones are logged at ERROR level and returned in `Proposal.rejected`. `Proposal.attempts` keeps every response with its errors, ready for the JSONL log of step 2.5.
+- **Only validation errors are retried.** An `LlmError` (Ollama not running, missing model, timeout, truncated answer) stops at once: the same request would fail the same way.
+- **Columns checked against the dataset.** `ColumnRule` checks `column` against a list passed as Pydantic validation context (`{"columns": [...]}`), so an invented or misspelled column (`customerid` for `CustomerID`) is a validation error the model can correct. Without context, as for a hand-written rule file, the check is skipped and the engine reports the column as before. `propose_rules` now takes the `LlmProfile` and gets the column names from it.
+- **Datetime bounds have their own JSON schema.** The datetime branch of `Bound` declares `{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$"}` with `WithJsonSchema`, instead of Pydantic's default `"format": "date-time"`.
+
+**Rationale:**
+- Per rule, as in D14: one badly written date must not discard 14 good rules. The valid rules are what the user needs, and the rejected ones stay visible.
+- The model corrects better when it sees its own answer and a precise error. At temperature 0 the same prompt would give the same answer: the retry works because the conversation changes.
+- The column check is a cheap guardrail. It goes slightly beyond the letter of step 2.4 (the models alone would not catch it), but without it an invented column would reach the engine with no chance of correction.
+- **The datetime bug.** The first real trial with retries showed `qwen3.5:9b` repeating a datetime ending in `Z` on Online Retail across all three attempts, even after an explicit error message. Cause: `"format": "date-time"` is RFC 3339, and Ollama turns it into a grammar where a time zone is mandatory. Asked to return `2011-12-09T12:50:00` with "NO time zone", `llama3.1:8b` still wrote `...Z`. The schema and the validator disagreed, so no answer with a datetime bound could ever be valid. With the pattern, the same request returns `2011-12-09T12:50:00` even when the `Z` is asked for explicitly. A test checks that the schema has no `date-time` format. The error message also says how to fix the value (`write YYYY-MM-DDTHH:MM:SS with no offset and no Z`).
+
+**Rejected:**
+- All or nothing: the answer is valid only if the whole `RuleSet` is. Simpler and stricter, but one bad rule would cost all the others.
+- Only the Pydantic models, with no column check: the letter of step 2.4, but the model would never get a chance to correct an invented column.
+- Accepting `Z` and dropping it: no schema change, but it assumes that UTC means the dataset's local time, allows the same rule to be written in two ways, and would still reject other offsets.
+
+**Observed in the trial (one run each, not metrics):** with the datetime fix, all three models returned only valid rules at the first attempt on both Penguins and Online Retail. The retry path is covered by unit tests with fake answers; the real trials did not need it after the fix.
