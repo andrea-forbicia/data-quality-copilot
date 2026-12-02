@@ -1,0 +1,669 @@
+{
+  "task": "propose_rules",
+  "dataset": "online_retail",
+  "model": "llama3.1:8b",
+  "profile": {
+    "rows": 541909,
+    "columns": [
+      {
+        "name": "InvoiceNo",
+        "type": "string",
+        "null_pct": 0.0,
+        "distinct": 25900,
+        "min": null,
+        "max": null,
+        "top_values": [
+          {
+            "value": "573585",
+            "count": 1114
+          },
+          {
+            "value": "581219",
+            "count": 749
+          },
+          {
+            "value": "581492",
+            "count": 731
+          },
+          {
+            "value": "580729",
+            "count": 721
+          },
+          {
+            "value": "558475",
+            "count": 705
+          }
+        ],
+        "examples": [
+          "536365",
+          "536366",
+          "536367"
+        ]
+      },
+      {
+        "name": "StockCode",
+        "type": "string",
+        "null_pct": 0.0,
+        "distinct": 4070,
+        "min": null,
+        "max": null,
+        "top_values": [
+          {
+            "value": "85123A",
+            "count": 2313
+          },
+          {
+            "value": "22423",
+            "count": 2203
+          },
+          {
+            "value": "85099B",
+            "count": 2159
+          },
+          {
+            "value": "47566",
+            "count": 1727
+          },
+          {
+            "value": "20725",
+            "count": 1639
+          }
+        ],
+        "examples": [
+          "85123A",
+          "71053",
+          "84406B"
+        ]
+      },
+      {
+        "name": "Description",
+        "type": "string",
+        "null_pct": 0.27,
+        "distinct": 4223,
+        "min": null,
+        "max": null,
+        "top_values": [
+          {
+            "value": "WHITE HANGING HEART T-LIGHT HOLDER",
+            "count": 2369
+          },
+          {
+            "value": "REGENCY CAKESTAND 3 TIER",
+            "count": 2200
+          },
+          {
+            "value": "JUMBO BAG RED RETROSPOT",
+            "count": 2159
+          },
+          {
+            "value": "PARTY BUNTING",
+            "count": 1727
+          },
+          {
+            "value": "LUNCH BAG RED RETROSPOT",
+            "count": 1638
+          }
+        ],
+        "examples": [
+          "WHITE HANGING HEART T-LIGHT HOLDER",
+          "WHITE METAL LANTERN",
+          "CREAM CUPID HEARTS COAT HANGER"
+        ]
+      },
+      {
+        "name": "Quantity",
+        "type": "integer",
+        "null_pct": 0.0,
+        "distinct": 722,
+        "min": -80995,
+        "max": 80995,
+        "top_values": [
+          {
+            "value": 1,
+            "count": 148227
+          },
+          {
+            "value": 2,
+            "count": 81829
+          },
+          {
+            "value": 12,
+            "count": 61063
+          },
+          {
+            "value": 6,
+            "count": 40868
+          },
+          {
+            "value": 4,
+            "count": 38484
+          }
+        ],
+        "examples": [
+          6,
+          8,
+          2
+        ]
+      },
+      {
+        "name": "InvoiceDate",
+        "type": "datetime",
+        "null_pct": 0.0,
+        "distinct": 23260,
+        "min": "2010-12-01T08:26:00",
+        "max": "2011-12-09T12:50:00",
+        "top_values": [
+          {
+            "value": "2011-10-31T14:41:00",
+            "count": 1114
+          },
+          {
+            "value": "2011-12-08T09:28:00",
+            "count": 749
+          },
+          {
+            "value": "2011-12-09T10:03:00",
+            "count": 731
+          },
+          {
+            "value": "2011-12-05T17:24:00",
+            "count": 721
+          },
+          {
+            "value": "2011-06-29T15:58:00",
+            "count": 705
+          }
+        ],
+        "examples": [
+          "2010-12-01T08:26:00",
+          "2010-12-01T08:28:00",
+          "2010-12-01T08:34:00"
+        ]
+      },
+      {
+        "name": "UnitPrice",
+        "type": "float",
+        "null_pct": 0.0,
+        "distinct": 1630,
+        "min": -11062.06,
+        "max": 38970.0,
+        "top_values": [
+          {
+            "value": 1.25,
+            "count": 50496
+          },
+          {
+            "value": 1.65,
+            "count": 38181
+          },
+          {
+            "value": 0.85,
+            "count": 28497
+          },
+          {
+            "value": 2.95,
+            "count": 27768
+          },
+          {
+            "value": 0.42,
+            "count": 24533
+          }
+        ],
+        "examples": [
+          2.55,
+          3.39,
+          2.75
+        ]
+      },
+      {
+        "name": "CustomerID",
+        "type": "integer",
+        "null_pct": 24.93,
+        "distinct": 4372,
+        "min": 12346,
+        "max": 18287,
+        "top_values": [
+          {
+            "value": 17841,
+            "count": 7983
+          },
+          {
+            "value": 14911,
+            "count": 5903
+          },
+          {
+            "value": 14096,
+            "count": 5128
+          },
+          {
+            "value": 12748,
+            "count": 4642
+          },
+          {
+            "value": 14606,
+            "count": 2782
+          }
+        ],
+        "examples": [
+          17850,
+          13047,
+          12583
+        ]
+      },
+      {
+        "name": "Country",
+        "type": "string",
+        "null_pct": 0.0,
+        "distinct": 38,
+        "min": null,
+        "max": null,
+        "top_values": [
+          {
+            "value": "United Kingdom",
+            "count": 495478
+          },
+          {
+            "value": "Germany",
+            "count": 9495
+          },
+          {
+            "value": "France",
+            "count": 8557
+          },
+          {
+            "value": "EIRE",
+            "count": 8196
+          },
+          {
+            "value": "Spain",
+            "count": 2533
+          }
+        ],
+        "examples": [
+          "United Kingdom",
+          "France",
+          "Australia"
+        ]
+      }
+    ]
+  },
+  "report": null,
+  "schema_sent": {
+    "$defs": {
+      "AllowedValuesRule": {
+        "additionalProperties": false,
+        "description": "Every non-null value is one of ``values``.",
+        "properties": {
+          "rule": {
+            "const": "allowed_values",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "values": {
+            "description": "The accepted values.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rule",
+          "column",
+          "values"
+        ],
+        "title": "AllowedValuesRule",
+        "type": "object"
+      },
+      "LogicalType": {
+        "description": "Kinds of values a column can hold.",
+        "enum": [
+          "integer",
+          "float",
+          "decimal",
+          "string",
+          "boolean",
+          "date",
+          "datetime",
+          "time",
+          "duration"
+        ],
+        "title": "LogicalType",
+        "type": "string"
+      },
+      "NotNullRule": {
+        "additionalProperties": false,
+        "description": "The column has no nulls, or at most ``max_null_pct`` percent of them.",
+        "properties": {
+          "rule": {
+            "const": "not_null",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "max_null_pct": {
+            "default": 0.0,
+            "description": "Highest accepted null percentage.",
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Max Null Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rule",
+          "column"
+        ],
+        "title": "NotNullRule",
+        "type": "object"
+      },
+      "RangeRule": {
+        "additionalProperties": false,
+        "description": "Every non-null value is between ``min`` and ``max``, both included.",
+        "properties": {
+          "rule": {
+            "const": "range",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Lowest accepted value.",
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Highest accepted value.",
+            "title": "Max"
+          }
+        },
+        "required": [
+          "rule",
+          "column"
+        ],
+        "title": "RangeRule",
+        "type": "object"
+      },
+      "RegexRule": {
+        "additionalProperties": false,
+        "description": "Every non-null value matches ``pattern`` as a whole.\n\nThe pattern uses the syntax of the Polars regex engine (Rust ``regex``): no\nlook-around and no backreferences, but matching always runs in linear time,\nso no pattern can hang the program (ReDoS).",
+        "properties": {
+          "rule": {
+            "const": "regex",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Regular expression the whole value must match.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "column",
+          "pattern"
+        ],
+        "title": "RegexRule",
+        "type": "object"
+      },
+      "RowCountRule": {
+        "additionalProperties": false,
+        "description": "The dataset has between ``min`` and ``max`` rows, both included.",
+        "properties": {
+          "rule": {
+            "const": "row_count",
+            "title": "Rule",
+            "type": "string"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fewest rows.",
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Most rows.",
+            "title": "Max"
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "title": "RowCountRule",
+        "type": "object"
+      },
+      "TypeRule": {
+        "additionalProperties": false,
+        "description": "The column holds values of the expected logical type.",
+        "properties": {
+          "rule": {
+            "const": "type",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/$defs/LogicalType",
+            "description": "Expected logical type."
+          }
+        },
+        "required": [
+          "rule",
+          "column",
+          "expected"
+        ],
+        "title": "TypeRule",
+        "type": "object"
+      },
+      "UniqueRule": {
+        "additionalProperties": false,
+        "description": "No non-null value appears more than once.",
+        "properties": {
+          "rule": {
+            "const": "unique",
+            "title": "Rule",
+            "type": "string"
+          },
+          "column": {
+            "description": "Name of the column to check.",
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "column"
+        ],
+        "title": "UniqueRule",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "A list of rules for one dataset.",
+    "properties": {
+      "rules": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "allowed_values": "#/$defs/AllowedValuesRule",
+              "not_null": "#/$defs/NotNullRule",
+              "range": "#/$defs/RangeRule",
+              "regex": "#/$defs/RegexRule",
+              "row_count": "#/$defs/RowCountRule",
+              "type": "#/$defs/TypeRule",
+              "unique": "#/$defs/UniqueRule"
+            },
+            "propertyName": "rule"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NotNullRule"
+            },
+            {
+              "$ref": "#/$defs/UniqueRule"
+            },
+            {
+              "$ref": "#/$defs/RangeRule"
+            },
+            {
+              "$ref": "#/$defs/AllowedValuesRule"
+            },
+            {
+              "$ref": "#/$defs/RegexRule"
+            },
+            {
+              "$ref": "#/$defs/TypeRule"
+            },
+            {
+              "$ref": "#/$defs/RowCountRule"
+            }
+          ]
+        },
+        "title": "Rules",
+        "type": "array"
+      }
+    },
+    "required": [
+      "rules"
+    ],
+    "title": "RuleSet",
+    "type": "object"
+  },
+  "records": [
+    {
+      "timestamp": "2026-12-02T19:39:29.067214Z",
+      "run_id": "75fed990f9054815bb468dbd8376eb9b",
+      "task": "propose_rules",
+      "prompt_id": "propose_rules/v1",
+      "model": "llama3.1:8b",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096,
+        "think": false
+      },
+      "attempt": 1,
+      "max_attempts": 3,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a data quality engineer. You receive the profile of one tabular dataset and propose data quality rules for it. A program runs your rules on the data and reports the rows that break them.\n\n# The profile\n\nThe profile is a JSON object with:\n\n- `rows`: number of rows in the dataset.\n- `columns`: one object per column, with `name`, `type` (one of the logical types listed under the `type` rule, or `other`), `null_pct` (percentage of null values), `distinct` (number of distinct values) and, when available, `min`, `max`, `top_values` (the most frequent values with their counts) and `examples` (a few sample values). Long text values are truncated and end with `…`.\n\n# How to choose rules\n\n- The data may already contain errors. Describe what correct data must look like given the meaning of each column, and use the profile as evidence, not as the definition. For example, a quantity must be at least 1 even if the profile shows a negative minimum.\n- Propose only rules you can justify from the column name, its type and its values. Prefer a few precise rules over many weak ones.\n- Use column names exactly as they appear in the profile: they are case-sensitive.\n- Use only the rule types and parameters of the catalog below. Any other rule type or parameter is rejected.\n\n# Rule catalog\n\nEvery rule is a JSON object with a `rule` field that names its type. Every type except `row_count` also has a `column` field with the name of the column to check. Null values are checked only by `not_null`: every other rule ignores them.\n\n## not_null\n\nThe column has no null values, or at most `max_null_pct` percent of them.\n\n- `max_null_pct`: optional number from 0 to 100, default 0.\n\nUse it on columns that must always be filled. If some nulls are acceptable, set a threshold.\n\n## unique\n\nNo value appears more than once.\n\nUse it only on identifier columns, where every row has its own value. A column whose values legitimately repeat (for example an order number shared by several order lines) is not unique.\n\n## range\n\nEvery value is between `min` and `max`, both included.\n\n- `min`: optional lowest accepted value.\n- `max`: optional highest accepted value.\n\nSet at least one of them. On `integer`, `float` and `decimal` columns the bounds are numbers. On `date` and `datetime` columns the bounds are ISO strings: `\"YYYY-MM-DD\"` for a date or `\"YYYY-MM-DDTHH:MM:SS\"` for a datetime, with no time zone. When both are set, they must be of the same kind and `min` must not be greater than `max`. Do not use it on other column types.\n\n## allowed_values\n\nEvery value is one of `values`.\n\n- `values`: non-empty list of the accepted values.\n\nThe values must match the column type: strings for a `string` column (compared exactly, case-sensitive), `true` or `false` for a `boolean` column, numbers for an `integer` or `decimal` column. Use it on columns with a small, fixed set of valid values. Do not use it on `float` columns: use `range` instead.\n\n## regex\n\nEvery value matches `pattern` as a whole.\n\n- `pattern`: regular expression, at most 500 characters.\n\nUse it only on `string` columns. The pattern must match the entire value: it is anchored at both ends automatically, so do not add start or end anchors. The syntax is that of the Rust `regex` engine: no look-around and no backreferences. Inside JSON a backslash is written twice, so `\\d{6}` becomes `\"\\\\d{6}\"`.\n\n## type\n\nThe column holds values of the logical type `expected`.\n\n- `expected`: one of `integer`, `float`, `decimal`, `string`, `boolean`, `date`, `datetime`, `time`, `duration`.\n\nUse it for the type the column should have given its meaning, so that a change in the data source is caught.\n\n## row_count\n\nThe dataset has between `min` and `max` rows, both included. This rule has no `column` field.\n\n- `min`: optional integer, the fewest accepted rows.\n- `max`: optional integer, the most accepted rows.\n\nSet at least one of them.\n\n# Answer format\n\nAnswer with one JSON object and nothing else: no text before or after it, no Markdown. The object has one field, `rules`, a list of rules. Example for a different dataset:\n\n```json\n{\n  \"rules\": [\n    {\"rule\": \"row_count\", \"min\": 1000},\n    {\"rule\": \"unique\", \"column\": \"order_id\"},\n    {\"rule\": \"not_null\", \"column\": \"customer_email\", \"max_null_pct\": 2},\n    {\"rule\": \"range\", \"column\": \"amount\", \"min\": 0},\n    {\"rule\": \"range\", \"column\": \"order_date\", \"min\": \"2020-01-01\", \"max\": \"2024-12-31\"},\n    {\"rule\": \"allowed_values\", \"column\": \"status\", \"values\": [\"open\", \"shipped\", \"cancelled\"]},\n    {\"rule\": \"regex\", \"column\": \"zip_code\", \"pattern\": \"\\\\d{5}\"},\n    {\"rule\": \"type\", \"column\": \"order_date\", \"expected\": \"date\"}\n  ]\n}\n```\n"
+        },
+        {
+          "role": "user",
+          "content": "Propose data quality rules for the dataset with this profile:\n\n{\"rows\":541909,\"columns\":[{\"name\":\"InvoiceNo\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":25900,\"top_values\":[{\"value\":\"573585\",\"count\":1114},{\"value\":\"581219\",\"count\":749},{\"value\":\"581492\",\"count\":731},{\"value\":\"580729\",\"count\":721},{\"value\":\"558475\",\"count\":705}],\"examples\":[\"536365\",\"536366\",\"536367\"]},{\"name\":\"StockCode\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":4070,\"top_values\":[{\"value\":\"85123A\",\"count\":2313},{\"value\":\"22423\",\"count\":2203},{\"value\":\"85099B\",\"count\":2159},{\"value\":\"47566\",\"count\":1727},{\"value\":\"20725\",\"count\":1639}],\"examples\":[\"85123A\",\"71053\",\"84406B\"]},{\"name\":\"Description\",\"type\":\"string\",\"null_pct\":0.27,\"distinct\":4223,\"top_values\":[{\"value\":\"WHITE HANGING HEART T-LIGHT HOLDER\",\"count\":2369},{\"value\":\"REGENCY CAKESTAND 3 TIER\",\"count\":2200},{\"value\":\"JUMBO BAG RED RETROSPOT\",\"count\":2159},{\"value\":\"PARTY BUNTING\",\"count\":1727},{\"value\":\"LUNCH BAG RED RETROSPOT\",\"count\":1638}],\"examples\":[\"WHITE HANGING HEART T-LIGHT HOLDER\",\"WHITE METAL LANTERN\",\"CREAM CUPID HEARTS COAT HANGER\"]},{\"name\":\"Quantity\",\"type\":\"integer\",\"null_pct\":0.0,\"distinct\":722,\"min\":-80995,\"max\":80995,\"top_values\":[{\"value\":1,\"count\":148227},{\"value\":2,\"count\":81829},{\"value\":12,\"count\":61063},{\"value\":6,\"count\":40868},{\"value\":4,\"count\":38484}],\"examples\":[6,8,2]},{\"name\":\"InvoiceDate\",\"type\":\"datetime\",\"null_pct\":0.0,\"distinct\":23260,\"min\":\"2010-12-01T08:26:00\",\"max\":\"2011-12-09T12:50:00\",\"top_values\":[{\"value\":\"2011-10-31T14:41:00\",\"count\":1114},{\"value\":\"2011-12-08T09:28:00\",\"count\":749},{\"value\":\"2011-12-09T10:03:00\",\"count\":731},{\"value\":\"2011-12-05T17:24:00\",\"count\":721},{\"value\":\"2011-06-29T15:58:00\",\"count\":705}],\"examples\":[\"2010-12-01T08:26:00\",\"2010-12-01T08:28:00\",\"2010-12-01T08:34:00\"]},{\"name\":\"UnitPrice\",\"type\":\"float\",\"null_pct\":0.0,\"distinct\":1630,\"min\":-11062.06,\"max\":38970.0,\"top_values\":[{\"value\":1.25,\"count\":50496},{\"value\":1.65,\"count\":38181},{\"value\":0.85,\"count\":28497},{\"value\":2.95,\"count\":27768},{\"value\":0.42,\"count\":24533}],\"examples\":[2.55,3.39,2.75]},{\"name\":\"CustomerID\",\"type\":\"integer\",\"null_pct\":24.93,\"distinct\":4372,\"min\":12346,\"max\":18287,\"top_values\":[{\"value\":17841,\"count\":7983},{\"value\":14911,\"count\":5903},{\"value\":14096,\"count\":5128},{\"value\":12748,\"count\":4642},{\"value\":14606,\"count\":2782}],\"examples\":[17850,13047,12583]},{\"name\":\"Country\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":38,\"top_values\":[{\"value\":\"United Kingdom\",\"count\":495478},{\"value\":\"Germany\",\"count\":9495},{\"value\":\"France\",\"count\":8557},{\"value\":\"EIRE\",\"count\":8196},{\"value\":\"Spain\",\"count\":2533}],\"examples\":[\"United Kingdom\",\"France\",\"Australia\"]}]}\n"
+        }
+      ],
+      "response": "{\n  \"rules\": [\n    {\"rule\": \"row_count\", \"min\": 541909},\n    {\"rule\": \"not_null\", \"column\": \"CustomerID\"},\n    {\"rule\": \"range\", \"column\": \"Quantity\", \"min\": 1},\n    {\"rule\": \"range\", \"column\": \"UnitPrice\", \"min\": 0},\n    {\"rule\": \"type\", \"column\": \"InvoiceDate\", \"expected\": \"datetime\"},\n    {\"rule\": \"type\", \"column\": \"CustomerID\", \"expected\": \"integer\"},\n    {\"rule\": \"type\", \"column\": \"UnitPrice\", \"expected\": \"float\"},\n    {\"rule\": \"type\", \"column\": \"Quantity\", \"expected\": \"integer\"}\n  ]\n}",
+      "thinking": null,
+      "prompt_tokens": 2086,
+      "output_tokens": 158,
+      "latency_s": 3.589486322999619,
+      "outcome": "valid",
+      "errors": []
+    }
+  ]
+}

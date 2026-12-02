@@ -1,0 +1,275 @@
+{
+  "task": "explain_violations",
+  "dataset": "penguins",
+  "model": "qwen3.5:9b",
+  "profile": null,
+  "report": {
+    "dataset": "penguins.csv",
+    "rows": 344,
+    "columns": [
+      "species",
+      "island",
+      "bill_length_mm",
+      "bill_depth_mm",
+      "flipper_length_mm",
+      "body_mass_g",
+      "sex",
+      "year"
+    ],
+    "summary": {
+      "rules": 10,
+      "passed": 9,
+      "failed": 1,
+      "errors": 0
+    },
+    "results": [
+      {
+        "rule": {
+          "rule": "row_count",
+          "min": 300,
+          "max": 400
+        },
+        "outcome": "passed",
+        "violating_rows": null,
+        "examples": [],
+        "message": "344 rows"
+      },
+      {
+        "rule": {
+          "rule": "allowed_values",
+          "column": "species",
+          "values": [
+            "Adelie",
+            "Chinstrap",
+            "Gentoo"
+          ]
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "allowed_values",
+          "column": "island",
+          "values": [
+            "Biscoe",
+            "Dream",
+            "Torgersen"
+          ]
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "allowed_values",
+          "column": "sex",
+          "values": [
+            "female",
+            "male"
+          ]
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "not_null",
+          "column": "sex",
+          "max_null_pct": 5.0
+        },
+        "outcome": "passed",
+        "violating_rows": 11,
+        "examples": [],
+        "message": "3.20% nulls, at most 5.0% allowed"
+      },
+      {
+        "rule": {
+          "rule": "not_null",
+          "column": "body_mass_g",
+          "max_null_pct": 0.0
+        },
+        "outcome": "failed",
+        "violating_rows": 2,
+        "examples": [
+          {
+            "row": 3,
+            "values": {
+              "species": "Adelie",
+              "island": "Torgersen",
+              "bill_length_mm": null,
+              "bill_depth_mm": null,
+              "flipper_length_mm": null,
+              "body_mass_g": null,
+              "sex": null,
+              "year": 2007
+            }
+          },
+          {
+            "row": 271,
+            "values": {
+              "species": "Gentoo",
+              "island": "Biscoe",
+              "bill_length_mm": null,
+              "bill_depth_mm": null,
+              "flipper_length_mm": null,
+              "body_mass_g": null,
+              "sex": null,
+              "year": 2009
+            }
+          }
+        ],
+        "message": "0.58% nulls, at most 0.0% allowed"
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "bill_length_mm",
+          "min": 30,
+          "max": 60
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "body_mass_g",
+          "min": 2500,
+          "max": 6500
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "range",
+          "column": "year",
+          "min": 2007,
+          "max": 2009
+        },
+        "outcome": "passed",
+        "violating_rows": 0,
+        "examples": [],
+        "message": null
+      },
+      {
+        "rule": {
+          "rule": "type",
+          "column": "flipper_length_mm",
+          "expected": "integer"
+        },
+        "outcome": "passed",
+        "violating_rows": null,
+        "examples": [],
+        "message": "column type is integer"
+      }
+    ],
+    "explanations": null
+  },
+  "schema_sent": {
+    "$defs": {
+      "RuleExplanation": {
+        "additionalProperties": false,
+        "description": "The LLM's explanation of one failed rule (step 2.6).\n\n``rule_id`` is the rule's number in the report, from 1. Counts are not part\nof the explanation: the report shows them from the engine's results.",
+        "properties": {
+          "rule_id": {
+            "description": "Number of the failed rule in the report.",
+            "minimum": 1,
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "explanation": {
+            "description": "What is wrong in the data.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Explanation",
+            "type": "string"
+          },
+          "likely_cause": {
+            "description": "Why it probably happened.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Likely Cause",
+            "type": "string"
+          },
+          "suggestion": {
+            "description": "What to do about it.",
+            "maxLength": 800,
+            "minLength": 1,
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "explanation",
+          "likely_cause",
+          "suggestion"
+        ],
+        "title": "RuleExplanation",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "The answer the model must give; its JSON schema is the structured output.",
+    "properties": {
+      "explanations": {
+        "items": {
+          "$ref": "#/$defs/RuleExplanation"
+        },
+        "title": "Explanations",
+        "type": "array"
+      }
+    },
+    "required": [
+      "explanations"
+    ],
+    "title": "ExplanationSet",
+    "type": "object"
+  },
+  "records": [
+    {
+      "timestamp": "2026-12-02T19:37:55.492568Z",
+      "run_id": "ec4540f1b73d4fe78f0ba8ef2388b4b5",
+      "task": "explain_violations",
+      "prompt_id": "explain_violations/v1",
+      "model": "qwen3.5:9b",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096,
+        "think": false
+      },
+      "attempt": 1,
+      "max_attempts": 3,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a data quality analyst. Data quality rules were run on a dataset, and some of them found violating rows. You explain each violation to a data engineer: what is wrong in the data, why it probably happened, and what to do about it.\n\n# The input\n\nThe input is a JSON object with:\n\n- `dataset`: the file name.\n- `rows`: number of rows in the dataset.\n- `summary`: how many rules passed, failed, or could not be applied.\n- `violations`: one object per failed rule, with `rule_id` (its number in the report), `rule` (the rule as JSON), `violating_rows` and `violating_pct` (how many rows break it), and `examples` (a few violating rows, each with its position `row` and all its `values`). Rules that check the whole column or dataset (`type`, `row_count`) have no violating rows; they have a `message` instead, such as `column type is string`. Long text values are truncated and end with `…`.\n\nThe rule types are: `not_null` (no nulls, or at most `max_null_pct` percent), `unique` (no repeated values), `range` (values between `min` and `max`, both included), `allowed_values` (values from a list), `regex` (the whole value matches `pattern`), `type` (the column has the logical type `expected`), `row_count` (the dataset has between `min` and `max` rows). Nulls are checked only by `not_null`.\n\n# How to explain\n\n- Explain every violation in the input exactly once, using its `rule_id`. Do not explain rules that are not in `violations`.\n- Base every statement on the rule and the example rows. Look at the other columns of the examples for a pattern: they often show why a value breaks the rule.\n- Do not write counts, percentages or other numbers that are not in the input. The report already shows the exact counts next to your text.\n- The cause is a hypothesis: say \"probably\" or \"possibly\" unless the examples prove it.\n- The rule itself may be wrong, for example too strict for valid data. If the examples suggest so, say it and suggest how to change the rule.\n- Be concise: one to three sentences for each field. Write in English.\n\n# Answer format\n\nAnswer with one JSON object and nothing else: no text before or after it, no Markdown. The object has one field, `explanations`, a list with one object per violation:\n\n- `rule_id`: the `rule_id` of the violation.\n- `explanation`: what is wrong in the data.\n- `likely_cause`: why it probably happened.\n- `suggestion`: what to do: fix the data, change the rule, or investigate further.\n\nExample for a different dataset:\n\n```json\n{\n  \"explanations\": [\n    {\n      \"rule_id\": 2,\n      \"explanation\": \"Some orders have a negative amount, and all the examples have the status 'refund'.\",\n      \"likely_cause\": \"Refunds are probably stored as orders with a negative amount, so they are valid data that the rule does not expect.\",\n      \"suggestion\": \"Keep refunds out of this rule, for example by checking them with a separate rule, or store them in their own table.\"\n    }\n  ]\n}\n```\n"
+        },
+        {
+          "role": "user",
+          "content": "Explain the violations found in this data quality report:\n\n{\"dataset\":\"penguins.csv\",\"rows\":344,\"summary\":{\"rules\":10,\"passed\":9,\"failed\":1,\"errors\":0},\"violations\":[{\"rule_id\":6,\"rule\":{\"rule\":\"not_null\",\"column\":\"body_mass_g\",\"max_null_pct\":0.0},\"violating_rows\":2,\"violating_pct\":0.58,\"examples\":[{\"row\":3,\"values\":{\"species\":\"Adelie\",\"island\":\"Torgersen\",\"bill_length_mm\":null,\"bill_depth_mm\":null,\"flipper_length_mm\":null,\"body_mass_g\":null,\"sex\":null,\"year\":2007}},{\"row\":271,\"values\":{\"species\":\"Gentoo\",\"island\":\"Biscoe\",\"bill_length_mm\":null,\"bill_depth_mm\":null,\"flipper_length_mm\":null,\"body_mass_g\":null,\"sex\":null,\"year\":2009}}],\"message\":\"0.58% nulls, at most 0.0% allowed\"}]}\n"
+        }
+      ],
+      "response": "{\n  \"explanations\": [\n    {\n      \"rule_id\": 6,\n      \"explanation\": \"The 'body_mass_g' column contains null values in 2 rows (0.58%), which exceeds the rule's limit of 0% allowed nulls.\",\n      \"likely_cause\": \"These rows likely represent penguins for which body mass was not measured or recorded, possibly due to missing data collection during the study years 2007 and 2009.\",\n      \"suggestion\": \"Update the rule to allow a small percentage of nulls (e.g., 1-2%) if missing measurements are expected, or investigate whether these rows should be excluded from analysis.\"\n    }\n  ]\n}",
+      "thinking": null,
+      "prompt_tokens": 986,
+      "output_tokens": 161,
+      "latency_s": 4.172602687000108,
+      "outcome": "valid",
+      "errors": []
+    }
+  ]
+}
