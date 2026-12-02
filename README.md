@@ -52,6 +52,12 @@ uv run python -m dq_copilot.report data/raw/penguins/penguins.csv examples/rules
 uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json
 ```
 
+Add `--explain` to have the local LLM (Ollama, model from `DQ_MODEL`) explain every failed rule from its example rows. The explanations are added to the report, and every LLM call is appended to `logs/llm_calls.jsonl`:
+
+```bash
+uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json --explain
+```
+
 | Dataset | Source | License |
 | --- | --- | --- |
 | Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |
