@@ -266,3 +266,26 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - It meets the "no secrets, `.env` + `.env.example`" and "no hard-coded values" constraints with no hand-written parsing.
 
 **Rejected:** `os.environ` with a small dataclass. No dependency, but type conversion, validation and reading `.env` would be hand-written.
+
+## D21 - Versioned prompt templates in `prompts/` (2026-12-02, step 2.2)
+
+**Context:** the rule proposal prompt must live outside the code, and every logged call (step 2.5) and every evaluation run (phase 4) must say exactly which prompt produced an answer.
+
+**Decision:**
+- **One folder per version.** `prompts/propose_rules/v1/` holds `system.md` (role, how to choose rules, the rule catalog, the answer format) and `user.md` (the request with the compact profile). A change to a prompt creates `v2`; `v1` stays. The prompt id written in the logs is `propose_rules/v1`. The version in use comes from `DQ_RULES_PROMPT_VERSION`, the folder from `DQ_PROMPTS_DIR`.
+- **`string.Template` placeholders.** `$profile` is filled by the caller and `$$` writes a literal dollar sign. `dq_copilot.llm.prompts.load_prompt` checks the templates when it loads them (a lone `$` fails at once, not at the first call). `Prompt.messages` rejects missing and unexpected values, so a typo in a placeholder name is an error, not an empty field. Prompt name and version must be simple names (`v1`, `v2`, ...), because they become a path.
+- **System and user messages.** The fixed instructions go in the system message and the data of one request in the user message.
+- **Hand-written catalog, guarded by tests.** The prompt explains each rule type in prose, with when to use it and its pitfalls. Tests check that every rule type of the `Rule` union, every one of its parameters and every logical type appear in the prompt, and that the answer example in the prompt validates as a `RuleSet` and uses every rule type.
+
+**Rationale:**
+- Side-by-side versions let phase 4 run `v1` and `v2` in the same evaluation without a git checkout, and the id in the logs cannot drift from the file that was used.
+- `string.Template` is in the standard library and has no logic: the prompt stays plain text, easy to read and to compare between versions.
+- The prompt explains *meaning*, which a JSON schema cannot: for example, that the data may already contain errors, so observed minimums are evidence and not the rule; that `unique` is for identifiers only; that a regex is anchored automatically and has no look-around. The schema of step 2.3 constrains only the *shape* of the answer.
+- The tests keep the prose in step with the Pydantic models, which was the only advantage of generating the catalog from code.
+
+**Rejected:**
+- Jinja2 templates: loops and conditions are not needed here, it would be one more dependency, and logic inside the prompt makes it harder to read and to compare.
+- A single prompt file versioned only by git: no duplicated text, but running an old version needs a checkout, and a version number written by hand is easy to forget.
+- A catalog generated from the models' docstrings and field descriptions: always in sync, but part of the prompt text would live in the code, against the "prompts in `prompts/`" rule, and there would be less room for usage advice.
+
+**Prompt v1 choices:** the answer example uses an invented dataset (orders), not a demo dataset, so the model is not handed rules for the data it will see. It says how to escape a backslash in JSON (`"\\d{6}"`), a likely source of invalid answers. Whether the prompt works on the real models is measured from step 2.3 on, not assumed here.

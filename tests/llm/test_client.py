@@ -81,6 +81,8 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert str(settings.ollama_url) == "http://localhost:11434/"
     assert settings.model == "qwen3.5:9b"
     assert settings.request_timeout_s == 300
+    assert settings.prompts_dir == Path("prompts")
+    assert settings.rules_prompt_version == "v1"
 
 
 def test_settings_from_environment_and_env_file(
@@ -103,6 +105,8 @@ def test_settings_from_environment_and_env_file(
         ("DQ_REQUEST_TIMEOUT_S", "abc"),
         ("DQ_REQUEST_TIMEOUT_S", "0"),
         ("DQ_MODEL", ""),
+        ("DQ_RULES_PROMPT_VERSION", "1"),
+        ("DQ_RULES_PROMPT_VERSION", "../v1"),
     ],
 )
 def test_invalid_settings_fail_at_start(
