@@ -54,6 +54,13 @@ class Settings(BaseSettings):
         description="Most tokens in one answer, thinking included; a longer "
         "answer is cut and reported as an error.",
     )
+    max_attempts: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Most LLM calls for one task: the first answer plus the "
+        "retries after an invalid one.",
+    )
     prompts_dir: Path = Field(
         default=Path("prompts"),
         description="Folder with the versioned prompts, relative to the working "

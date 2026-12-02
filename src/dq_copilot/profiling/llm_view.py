@@ -55,6 +55,10 @@ class LlmProfile(BaseModel):
     rows: int
     columns: list[LlmColumn]
 
+    def to_json(self) -> str:
+        """The view as JSON with no extra whitespace and no empty fields."""
+        return self.model_dump_json(exclude_none=True)
+
 
 def _shorten(value: Value, max_length: int) -> Value:
     """Truncate text longer than ``max_length``; leave other values unchanged."""
@@ -96,4 +100,4 @@ def to_llm_view(
 
 def to_llm_json(profile: DatasetProfile, max_text_length: int = MAX_TEXT_LENGTH) -> str:
     """Return the compact view as JSON with no extra whitespace."""
-    return to_llm_view(profile, max_text_length).model_dump_json(exclude_none=True)
+    return to_llm_view(profile, max_text_length).to_json()

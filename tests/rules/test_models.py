@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from dq_copilot.logical_types import LogicalType
 from dq_copilot.rules.models import (
+    COLUMNS_CONTEXT,
     AllowedValuesRule,
     NotNullRule,
     RangeRule,
@@ -123,3 +124,24 @@ def test_load_rules_from_file(tmp_path: Path) -> None:
     )
 
     assert len(load_rules(path).rules) == 2
+
+
+def test_columns_context_rejects_unknown_columns() -> None:
+    rules = json.dumps({"rules": [{"rule": "unique", "column": "ID"}]})
+    context = {COLUMNS_CONTEXT: ["id", "name"]}
+
+    with pytest.raises(ValidationError, match="column 'ID' is not in the dataset"):
+        RuleSet.model_validate_json(rules, context=context)
+
+    # Without context (a hand-written file) the engine reports the column instead.
+    assert RuleSet.model_validate_json(rules).rules == [
+        UniqueRule(rule="unique", column="ID")
+    ]
+
+
+def test_columns_context_accepts_known_columns() -> None:
+    rules = json.dumps({"rules": [{"rule": "unique", "column": "id"}]})
+
+    rule_set = RuleSet.model_validate_json(rules, context={COLUMNS_CONTEXT: ["id"]})
+
+    assert rule_set.rules == [UniqueRule(rule="unique", column="id")]
