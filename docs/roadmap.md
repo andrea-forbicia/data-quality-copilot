@@ -37,7 +37,7 @@ Result: given a dataset and a hand-written JSON rule file, the program produces 
 Result: the LLM reads the profile and proposes valid rules, which the engine runs.
 
 **Build**
-- [ ] 2.1 Ollama client with configurable model and URL.
+- [x] 2.1 Ollama client with configurable model and URL.
 - [ ] 2.2 Prompt in `prompts/` that explains the rule catalog to the LLM and asks for a JSON response.
 - [ ] 2.3 Use Ollama structured output (JSON schema derived from the Pydantic models).
 - [ ] 2.4 Pydantic validation and retry on error, sending the error message back to the LLM; configurable maximum number of attempts.

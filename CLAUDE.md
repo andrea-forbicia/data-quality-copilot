@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 2 - LLM with structured output
-- **Last completed step:** 1.6 (phase 1 complete)
-- **Next step:** 2.1
+- **Last completed step:** 2.1
+- **Next step:** 2.2
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
@@ -64,7 +64,8 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (DuckDB only to read DuckDB tables; fastexcel 0.21.0 only in `make data`) | decided |
 | LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline) | decided |
-| LLM client | `ollama` Python library or direct HTTP API | to decide (phase 2) |
+| LLM client | `ollama` 0.6.4 Python library | decided |
+| Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
 | API | FastAPI | decided |
 | Container | Docker, Docker Compose | decided |
@@ -121,6 +122,7 @@ src/dq_copilot/
   llm/         client, tool calling, retries, call logging
   report/      anomaly report
   api/         FastAPI
+  settings.py  runtime settings from DQ_ environment variables and .env
   logical_types.py  logical types shared by profile, LLM view and type rule
   datasets.py  download and verify the public datasets, convert Excel to Parquet
 data/
