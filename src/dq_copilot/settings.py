@@ -61,6 +61,10 @@ class Settings(BaseSettings):
         description="Most LLM calls for one task: the first answer plus the "
         "retries after an invalid one.",
     )
+    llm_log_path: Path = Field(
+        default=Path("logs/llm_calls.jsonl"),
+        description="JSONL file where every LLM call is appended.",
+    )
     prompts_dir: Path = Field(
         default=Path("prompts"),
         description="Folder with the versioned prompts, relative to the working "

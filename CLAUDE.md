@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 2 - LLM with structured output
-- **Last completed step:** 2.4
-- **Next step:** 2.5
+- **Last completed step:** 2.5
+- **Next step:** 2.6
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
@@ -129,6 +129,7 @@ data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)
 prompts/       versioned prompts
+logs/          JSONL log of every LLM call (git-ignored)
 examples/rules/ hand-written JSON rule files for the demo datasets
 eval/          datasets with injected errors, evaluation scripts and results
 tests/
