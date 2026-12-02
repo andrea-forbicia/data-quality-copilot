@@ -1,0 +1,122 @@
+"""Tests for the Ollama client and the settings, with a fake Ollama (no real calls)."""
+
+from pathlib import Path
+
+import httpx
+import ollama
+import pytest
+from pydantic import ValidationError
+
+from dq_copilot.llm.client import LlmError, OllamaClient
+from dq_copilot.settings import Settings
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ignore any DQ_ variable set in the developer's shell."""
+    for name in Settings.model_fields:
+        monkeypatch.delenv(f"DQ_{name.upper()}", raising=False)
+
+
+class FakeOllama:
+    """Stands in for ``ollama.Client``: records the request, returns or raises."""
+
+    def __init__(self, result: ollama.ChatResponse | Exception) -> None:
+        self.result = result
+        self.calls: list[dict] = []
+
+    def chat(self, **kwargs: object) -> ollama.ChatResponse:
+        self.calls.append(kwargs)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def answer(content: str, thinking: str | None = None) -> ollama.ChatResponse:
+    return ollama.ChatResponse(
+        model="qwen3.5:9b",
+        done=True,
+        prompt_eval_count=12,
+        eval_count=3,
+        message=ollama.Message(role="assistant", content=content, thinking=thinking),
+    )
+
+
+def test_chat_returns_text_tokens_and_latency() -> None:
+    fake = FakeOllama(answer('{"rules": []}', thinking="Let me look"))
+    client = OllamaClient(Settings(model="gemma4:12b"), client=fake)
+
+    response = client.chat([{"role": "user", "content": "hi"}])
+
+    assert fake.calls == [
+        {"model": "gemma4:12b", "messages": [{"role": "user", "content": "hi"}]}
+    ]
+    assert response.model == "gemma4:12b"
+    assert response.content == '{"rules": []}'
+    assert response.thinking == "Let me look"
+    assert (response.prompt_tokens, response.output_tokens) == (12, 3)
+    assert response.latency_s >= 0
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ollama.ResponseError("model 'nope' not found", status_code=404),
+        ConnectionError("Failed to connect to Ollama"),
+        httpx.ReadTimeout("timed out"),
+    ],
+)
+def test_failures_become_llm_error(error: Exception) -> None:
+    client = OllamaClient(Settings(), client=FakeOllama(error))
+
+    with pytest.raises(LlmError, match="qwen3.5:9b"):
+        client.chat([{"role": "user", "content": "hi"}])
+
+
+def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)  # no .env here
+
+    settings = Settings()
+
+    assert str(settings.ollama_url) == "http://localhost:11434/"
+    assert settings.model == "qwen3.5:9b"
+    assert settings.request_timeout_s == 300
+
+
+def test_settings_from_environment_and_env_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("DQ_MODEL=llama3.1:8b\nDQ_REQUEST_TIMEOUT_S=60\n")
+    monkeypatch.setenv("DQ_REQUEST_TIMEOUT_S", "30")  # environment wins over .env
+
+    settings = Settings()
+
+    assert settings.model == "llama3.1:8b"
+    assert settings.request_timeout_s == 30
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DQ_OLLAMA_URL", "not a url"),
+        ("DQ_REQUEST_TIMEOUT_S", "abc"),
+        ("DQ_REQUEST_TIMEOUT_S", "0"),
+        ("DQ_MODEL", ""),
+    ],
+)
+def test_invalid_settings_fail_at_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, value: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_env_example_lists_every_setting() -> None:
+    example = (Path(__file__).parents[2] / ".env.example").read_text()
+
+    for name in Settings.model_fields:
+        assert f"DQ_{name.upper()}=" in example

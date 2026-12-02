@@ -8,8 +8,11 @@ authors = [{ name = "Andrea Forbicia" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastexcel==0.21.0",
+    "httpx==0.29.0",
+    "ollama==0.6.4",
     "polars==2.2.0",
     "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
 ]
 
 [build-system]

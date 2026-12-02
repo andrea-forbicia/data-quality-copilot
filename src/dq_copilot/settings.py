@@ -1,0 +1,31 @@
+"""Runtime settings, read from environment variables or a git-ignored ``.env``.
+
+Every variable has the ``DQ_`` prefix, for example ``DQ_MODEL=gemma4:12b``. The
+defaults below are listed in ``.env.example``. Values are validated when the
+settings are loaded, so a wrong value fails at start-up, not in the middle of a run.
+"""
+
+from pydantic import AnyHttpUrl, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Settings of the LLM client."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="DQ_", env_file=".env", extra="ignore", frozen=True
+    )
+
+    ollama_url: AnyHttpUrl = Field(
+        default=AnyHttpUrl("http://localhost:11434"),
+        description="Base URL of the Ollama server.",
+    )
+    model: str = Field(
+        default="qwen3.5:9b", min_length=1, description="Ollama model name."
+    )
+    request_timeout_s: float = Field(
+        default=300,
+        gt=0,
+        description="Seconds to wait for one response; the first call also loads "
+        "the model into GPU memory.",
+    )

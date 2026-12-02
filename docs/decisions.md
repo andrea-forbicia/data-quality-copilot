@@ -242,3 +242,27 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - `regex` treats the empty string as a value (it must match), and `\w` matches accented letters (`Zürich`).
 - An alternation such as `A|B` is anchored as a whole (`^(?:A|B)$`): `AB` and `xB` are violations.
 - `type` sees Categorical columns as `string`, and nested columns as `other`.
+
+## D19 - Official `ollama` Python library as LLM client (2026-12-02, step 2.1)
+
+**Decision:** `dq_copilot.llm.client.OllamaClient` wraps `ollama.Client` (0.6.4). It reads model, URL and timeout from the settings, measures the latency, and returns an `LlmResponse` with the text, the thinking (if any), the input and output token counts and the latency. Every failure (Ollama not running, wrong URL, timeout, model not pulled) becomes an `LlmError`, so callers handle one exception type. The underlying `ollama.Client` can be replaced, so unit tests use a fake and never call the LLM.
+
+**Rationale:**
+- It is a thin client, not a framework: one call to `/api/chat`, typed responses (Pydantic models), and it accepts a JSON schema in `format` for structured output (step 2.3).
+- Less transport code to write leaves the effort on what the project wants to show: validation, retries and logging.
+- Nothing is hidden for observability: the JSONL log (step 2.5) records request and response.
+
+**Rejected:** direct HTTP calls to `/api/chat` with `httpx`. Full control and the protocol explained with no intermediary, but request building, response parsing and HTTP error handling would be written and tested by hand.
+
+**Observed while trying it (not metrics):** with no `think` option, `qwen3.5:9b` and `gemma4:12b` already return a reasoning trace, so thinking is on by default for them; `llama3.1:8b` has none. Whether to keep it on is a step 2.3 decision.
+
+## D20 - Settings with pydantic-settings (2026-12-02, step 2.1)
+
+**Decision:** `dq_copilot.settings.Settings` reads `DQ_OLLAMA_URL`, `DQ_MODEL` and `DQ_REQUEST_TIMEOUT_S` from environment variables or a git-ignored `.env`; `.env.example` lists every variable with its default, and a test checks that it stays complete. Environment variables win over `.env`.
+
+**Rationale:**
+- Values are validated at start-up: a malformed URL, a timeout of `abc` or `0`, or an empty model name fail immediately, not in the middle of a run.
+- It is the same tool (Pydantic) used everywhere else in the project.
+- It meets the "no secrets, `.env` + `.env.example`" and "no hard-coded values" constraints with no hand-written parsing.
+
+**Rejected:** `os.environ` with a small dataclass. No dependency, but type conversion, validation and reading `.env` would be hand-written.

@@ -33,6 +33,8 @@ make test    # unit tests
 
 Run `make` to list all targets.
 
+The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](.env.example) to `.env` to change them.
+
 ## Data
 
 `make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files to Parquet.
