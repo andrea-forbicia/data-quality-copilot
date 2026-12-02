@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** 2 - LLM with structured output
-- **Last completed step:** 2.6
-- **Next step:** 2.7
+- **Current phase:** 3 - Tool calling
+- **Last completed step:** 2.7 (phase 2 complete)
+- **Next step:** 3.1
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me
@@ -109,6 +109,7 @@ Add a new type only after discussing it with me.
 - `uv run python -m dq_copilot.report DATASET RULES [--null-values NA] [--format markdown|json] [--out PATH] [--explain]`: run a rule file and write the violations report; `--explain` adds the LLM's explanation of every failed rule (real Ollama call)
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
+- `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view or a schema)
 - `make eval`: evaluation suite with real LLM calls (not implemented yet, phase 4)
 - `make api`: run the API locally (not implemented yet, phase 5)
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
