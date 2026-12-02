@@ -398,7 +398,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - The call log already records everything a replay needs, so a recording is just the task input plus its log records: no new format and no new dependency.
 - Replaying at the client level tests the real path (prompt building, schema, validation, retry loop, call log), and only the network is faked.
 - Failing on drift keeps the recordings honest: a recorded answer is used only with the input that produced it. It also enforces D21: editing `v1` breaks the tests, creating `v2` does not. The cost is brittleness, but a fresh `make record` takes about two minutes.
-- The inputs are stored in the recordings, so CI needs neither the datasets nor Ollama. The data is public (D2), and the files total about 250 KB.
+- The inputs are stored in the recordings, so CI needs neither the datasets nor Ollama. The data is public (D5), and the files total about 250 KB.
 
 **Rejected:**
 - HTTP cassettes with `vcrpy` / `pytest-recording`: the standard tool, but two new dependencies, cassettes tied to the HTTP details of Ollama and of the `ollama` library, and the task input would still have to be rebuilt from datasets that are neither in the repository nor in CI.
