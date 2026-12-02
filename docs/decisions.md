@@ -289,3 +289,26 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - A catalog generated from the models' docstrings and field descriptions: always in sync, but part of the prompt text would live in the code, against the "prompts in `prompts/`" rule, and there would be less room for usage advice.
 
 **Prompt v1 choices:** the answer example uses an invented dataset (orders), not a demo dataset, so the model is not handed rules for the data it will see. It says how to escape a backslash in JSON (`"\\d{6}"`), a likely source of invalid answers. Whether the prompt works on the real models is measured from step 2.3 on, not assumed here.
+
+## D22 - Structured output from the Pydantic schema, `rule` first, thinking off (2026-12-02, step 2.3)
+
+**Context:** Ollama accepts a JSON schema in `format` and turns it into a grammar: at every step the model can only pick tokens that keep the answer inside that shape (constrained decoding). A first try on Penguins with `RuleSet.model_json_schema()` as it was gave a surprise: all three models proposed only `row_count` rules, repeated. The grammar also fixes the **order of the properties**. In every column rule `column` came before `rule` (inherited from `ColumnRule`), while the prompt shows `rule` first. When a model started a rule with `"rule"`, the only branch of the grammar that allowed it was `RowCountRule`. With `rule` moved first, all three models proposed varied rules (`not_null`, `allowed_values`, `range`, `type`, ...).
+
+**Decision:**
+- **The schema is derived from the models, unchanged.** `dq_copilot.llm.propose.rule_set_schema()` returns `RuleSet.model_json_schema()`. `propose_rules(client, prompt, profile_json)` fills the prompt, sends the schema, parses the answer with `RuleSet.model_validate_json` and returns a `Proposal` (prompt id, response, rules). A test checks that `rule` is the first property of every rule type.
+- **`rule` first in the models.** `BaseRule` declares `rule: str` as its first field and each rule type narrows it to its own `Literal`, so Pydantic keeps it in first position.
+- **Generation settings, not hard-coded:** `DQ_TEMPERATURE` (default 0), `DQ_THINK` (default false), `DQ_NUM_CTX` (default 8192), `DQ_NUM_PREDICT` (default 4096).
+- **A truncated answer is an error.** If Ollama stops with `done_reason="length"`, the client raises `LlmError`: half a JSON object is not an answer.
+
+**Rationale:**
+- Structured output fixes the *shape*: the answer always parses as JSON with the right fields and rule types. It cannot express the *meaning*: `min <= max`, a regex that compiles, an ISO date without a time zone. Pydantic stays the judge, and the retry of step 2.4 handles what it rejects. In the trial, `qwen3.5:9b` on Online Retail wrote a datetime ending in `Z`: a valid string for the grammar, rejected by the model.
+- Reordering the models keeps a single source of truth: no code rewrites the schema, and rule files and reports also show `rule` first.
+- **Thinking off by default:** in the first try `gemma4:12b` with thinking spent the whole context on reasoning and returned empty content. Without thinking, answers are faster and use fewer tokens. It stays a setting, so phase 4 can measure the quality with and without it. `llama3.1:8b` accepts `think=false` and refuses `think=true` (an `LlmError`).
+- **Context and output limit:** Ollama's default context (4096 tokens) holds prompt *and* answer. With a ~2,000-token prompt, `gemma4:12b` was cut in the middle of the JSON. Without an output limit, `llama3.1:8b` once repeated rules until the 600 s timeout. 8192 tokens of context leave room for larger profiles, and a limit turns a loop into a fast error.
+- **Temperature 0:** answers as repeatable as possible, which helps evaluation and debugging.
+
+**Rejected:**
+- Rewriting the schema in code to move `rule` first: the models stay untouched, but the schema would no longer be derived only from them, and the fix would hide in a transformation.
+- Thinking on by default: maybe better rules (not measured), but slower, and it needs more context and a higher output limit.
+
+**Observed in the trial (one run each, not metrics):** with the default settings all three models returned rules that validate on Penguins, and so did `gemma4:12b` and `llama3.1:8b` on Online Retail. Some rules are semantically weak (for example `unique` on `species` from `llama3.1:8b`): measuring this is the job of phase 4.
