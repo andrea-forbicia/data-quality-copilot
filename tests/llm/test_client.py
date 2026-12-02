@@ -112,6 +112,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert settings.request_timeout_s == 300
     assert (settings.temperature, settings.think) == (0, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
+    assert settings.max_attempts == 3
     assert settings.prompts_dir == Path("prompts")
     assert settings.rules_prompt_version == "v1"
 
@@ -140,6 +141,7 @@ def test_settings_from_environment_and_env_file(
         ("DQ_THINK", "maybe"),
         ("DQ_NUM_CTX", "512"),
         ("DQ_NUM_PREDICT", "0"),
+        ("DQ_MAX_ATTEMPTS", "0"),
         ("DQ_RULES_PROMPT_VERSION", "1"),
         ("DQ_RULES_PROMPT_VERSION", "../v1"),
     ],

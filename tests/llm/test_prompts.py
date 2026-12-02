@@ -133,3 +133,22 @@ def test_answer_example_is_a_valid_rule_set() -> None:
     assert {rule.rule for rule in rule_set.rules} == {
         get_args(model.model_fields["rule"].annotation)[0] for model in RULE_MODELS
     }
+
+
+def test_propose_rules_v1_retry_message() -> None:
+    prompt = load_prompt(PROMPTS_DIR, "propose_rules", "v1")
+
+    message = prompt.retry_message(errors="- rules[0].range: min must not be ...")
+
+    assert message["role"] == "user"
+    assert "- rules[0].range: min must not be ..." in message["content"]
+    with pytest.raises(PromptError, match="missing values"):
+        prompt.retry_message()
+
+
+def test_retry_message_needs_a_retry_file(tmp_path: Path) -> None:
+    prompt = load_prompt(write_prompt(tmp_path, "Rules.", "$profile"), "demo", "v1")
+
+    assert prompt.retry is None
+    with pytest.raises(PromptError, match="no retry.md"):
+        prompt.retry_message(errors="x")

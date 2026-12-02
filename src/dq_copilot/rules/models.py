@@ -9,6 +9,11 @@ validates only its own parameters. Unknown fields are rejected: a typo or an
 invented parameter is an error, never silently ignored. Values are checked
 strictly, because lax conversion would change their meaning without an error
 (JSON ``true`` would become ``1``, the string ``"12"`` would become a 1970 date).
+
+Rules proposed by the LLM are validated with the dataset's column names as
+validation context (``{COLUMNS_CONTEXT: [...]}``), so an invented or misspelled
+column is a validation error the model can correct. Without context (a
+hand-written file) the column is not checked here; the engine reports it.
 """
 
 from datetime import date, datetime
@@ -26,6 +31,8 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StrictStr,
+    ValidationInfo,
+    WithJsonSchema,
     field_validator,
     model_validator,
 )
@@ -33,6 +40,7 @@ from pydantic import (
 from dq_copilot.logical_types import LogicalType
 
 MAX_PATTERN_LENGTH = 500
+COLUMNS_CONTEXT = "columns"
 
 StrictFiniteFloat = Annotated[float, Strict(), AllowInfNan(False)]
 
@@ -57,14 +65,26 @@ def _parse_iso_temporal(value: object) -> object:
             "or an ISO datetime (YYYY-MM-DDTHH:MM:SS)"
         ) from None
     if isinstance(parsed, datetime) and parsed.tzinfo is not None:
-        raise ValueError("datetimes with a time zone are not supported")
+        raise ValueError(
+            "datetimes with a time zone are not supported; "
+            "write YYYY-MM-DDTHH:MM:SS with no offset and no Z"
+        )
     return parsed
 
+
+# The default schema of a datetime is "format": "date-time" (RFC 3339), which
+# Ollama turns into a grammar where a time zone is mandatory: the model could
+# only write "...Z", which the validator above rejects. The schema states what
+# is accepted instead: a datetime with no time zone (see D23).
+NAIVE_DATETIME_SCHEMA = {
+    "type": "string",
+    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$",
+}
 
 Bound = Annotated[
     StrictInt
     | StrictFiniteFloat
-    | Annotated[datetime, Strict()]
+    | Annotated[datetime, Strict(), WithJsonSchema(NAIVE_DATETIME_SCHEMA)]
     | Annotated[date, Strict()],
     BeforeValidator(_parse_iso_temporal),
 ]
@@ -114,6 +134,17 @@ class ColumnRule(BaseRule):
     """A rule that checks one column."""
 
     column: str = Field(min_length=1, description="Name of the column to check.")
+
+    @field_validator("column")
+    @classmethod
+    def check_column_exists(cls, column: str, info: ValidationInfo) -> str:
+        columns = (info.context or {}).get(COLUMNS_CONTEXT)
+        if columns is not None and column not in columns:
+            names = ", ".join(repr(name) for name in columns)
+            raise ValueError(
+                f"column {column!r} is not in the dataset; its columns are {names}"
+            )
+        return column
 
 
 class NotNullRule(ColumnRule):
