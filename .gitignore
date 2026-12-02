@@ -227,3 +227,6 @@ __marimo__/
 
 # Downloaded datasets (fetched with `make data`)
 data/raw/
+
+# LLM call log (JSONL)
+logs/

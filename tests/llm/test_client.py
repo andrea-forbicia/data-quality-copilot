@@ -83,8 +83,13 @@ def test_chat_sends_schema_and_generation_settings() -> None:
 def test_truncated_answer_is_an_error() -> None:
     fake = FakeOllama(answer('{"rules": [{"rule": "uni', done_reason="length"))
 
-    with pytest.raises(LlmError, match="answer cut after 3 tokens"):
+    with pytest.raises(LlmError, match="answer cut after 3 tokens") as caught:
         OllamaClient(Settings(), client=fake).chat([])
+
+    # The partial answer travels with the error, for the call log.
+    assert caught.value.response is not None
+    assert caught.value.response.content == '{"rules": [{"rule": "uni'
+    assert caught.value.latency_s is not None
 
 
 @pytest.mark.parametrize(
@@ -98,8 +103,11 @@ def test_truncated_answer_is_an_error() -> None:
 def test_failures_become_llm_error(error: Exception) -> None:
     client = OllamaClient(Settings(), client=FakeOllama(error))
 
-    with pytest.raises(LlmError, match="qwen3.5:9b"):
+    with pytest.raises(LlmError, match="qwen3.5:9b") as caught:
         client.chat([{"role": "user", "content": "hi"}])
+
+    assert caught.value.response is None
+    assert caught.value.latency_s is not None
 
 
 def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -113,6 +121,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert (settings.temperature, settings.think) == (0, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
     assert settings.max_attempts == 3
+    assert settings.llm_log_path == Path("logs/llm_calls.jsonl")
     assert settings.prompts_dir == Path("prompts")
     assert settings.rules_prompt_version == "v1"
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import ollama
 import pytest
 
+from dq_copilot.llm.call_log import CallLog, CallOutcome, read_call_log
 from dq_copilot.llm.client import LlmError, OllamaClient
 from dq_copilot.llm.prompts import load_prompt
 from dq_copilot.llm.propose import (
@@ -34,12 +35,23 @@ PROFILE = LlmProfile(
     ],
 )
 
+LOG_PATH = Path("calls.jsonl")  # relative to the test's temporary folder
 VALID = '{"rules": [{"rule": "unique", "column": "id"}]}'
 # One valid rule, one with min > max.
 PARTLY_VALID = (
     '{"rules": [{"rule": "not_null", "column": "age"},'
     ' {"rule": "range", "column": "age", "min": 120, "max": 0}]}'
 )
+
+
+class Truncated(str):
+    """An answer cut by the token limit."""
+
+
+@pytest.fixture(autouse=True)
+def in_temporary_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Write the call log of every test in its own folder."""
+    monkeypatch.chdir(tmp_path)
 
 
 class FakeOllama:
@@ -58,7 +70,7 @@ class FakeOllama:
         return ollama.ChatResponse(
             model="qwen3.5:9b",
             done=True,
-            done_reason="stop",
+            done_reason="length" if isinstance(answer, Truncated) else "stop",
             prompt_eval_count=2000,
             eval_count=40,
             message=ollama.Message(role="assistant", content=answer),
@@ -69,7 +81,9 @@ def propose(*answers: str | Exception, max_attempts: int = 3) -> tuple:
     fake = FakeOllama(*answers)
     client = OllamaClient(Settings(), client=fake)
     prompt = load_prompt(PROMPTS_DIR, "propose_rules", "v1")
-    proposal: Proposal = propose_rules(client, prompt, PROFILE, max_attempts)
+    proposal: Proposal = propose_rules(
+        client, prompt, PROFILE, max_attempts, CallLog(LOG_PATH)
+    )
     return proposal, fake
 
 
@@ -211,3 +225,67 @@ def test_llm_errors_are_not_retried() -> None:
 def test_max_attempts_must_be_positive() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         propose(VALID, max_attempts=0)
+
+
+# Call log
+
+
+def test_every_attempt_is_logged() -> None:
+    proposal, fake = propose(PARTLY_VALID, VALID)
+
+    first, second = read_call_log(LOG_PATH)
+    assert first.run_id == second.run_id == proposal.run_id
+    assert (first.attempt, second.attempt) == (1, 2)
+    assert first.max_attempts == 3
+    assert (first.outcome, second.outcome) == (CallOutcome.INVALID, CallOutcome.VALID)
+    assert first.errors == ["rules[1].range: min must not be greater than max"]
+    assert second.errors == []
+    # Each record holds the exact messages of its call.
+    assert first.messages == fake.calls[0]["messages"]
+    assert second.messages == fake.calls[1]["messages"]
+    assert first.response == PARTLY_VALID
+    assert first.task == "propose_rules"
+    assert first.prompt_id == "propose_rules/v1"
+    assert first.model == "qwen3.5:9b"
+    assert first.options == {
+        "temperature": 0,
+        "num_ctx": 8192,
+        "num_predict": 4096,
+        "think": False,
+    }
+    assert (first.prompt_tokens, first.output_tokens) == (2000, 40)
+    assert first.latency_s is not None
+    assert first.timestamp.tzinfo is not None
+
+
+def test_a_failed_call_is_logged_before_the_error() -> None:
+    error = ollama.ResponseError("model 'nope' not found", status_code=404)
+
+    with pytest.raises(LlmError):
+        propose(PARTLY_VALID, error)
+
+    first, failed = read_call_log(LOG_PATH)
+    assert failed.attempt == 2
+    assert failed.outcome == CallOutcome.ERROR
+    assert failed.response is None
+    assert "model 'nope' not found" in failed.errors[0]
+    assert failed.run_id == first.run_id
+
+
+def test_a_truncated_answer_is_logged_with_its_text() -> None:
+    with pytest.raises(LlmError, match="answer cut"):
+        propose(Truncated('{"rules": [{"rule": "uni'))
+
+    (record,) = read_call_log(LOG_PATH)
+    assert record.outcome == CallOutcome.ERROR
+    assert record.response == '{"rules": [{"rule": "uni'
+    assert record.output_tokens == 40
+
+
+def test_runs_get_their_own_id_and_the_log_is_appended() -> None:
+    first, _ = propose(VALID)
+    second, _ = propose(VALID)
+
+    records = read_call_log(LOG_PATH)
+    assert [r.run_id for r in records] == [first.run_id, second.run_id]
+    assert first.run_id != second.run_id
