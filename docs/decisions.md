@@ -486,3 +486,26 @@ All three runs gave valid rules at the first answer attempt. So whether the mode
 - *After:* the estimate for the second call was 7125 tokens, so the phase ended without making it. The answer call, which has no tool definitions but has the final message, had a prompt of 6515 tokens and an answer of 278.
 
 **Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules.
+
+## D30 - Tool results logged in the record of the LLM call that asked for them (2026-12-06, step 3.4)
+
+**Context:** since D28 the record of an explore call holds the tool calls the model asked for, and the rejection messages in `errors`. It does not hold what each tool returned, how long it took, or whether a call ran, was rejected or was skipped by the per-turn limit (D29). The results appear only in the messages of the next call, and the results of the last turn only in the answer call. For debugging and for phase 4 we need what the model received, not only what it asked for: an agent often goes wrong because a tool returned something unexpected.
+
+**Decision:**
+- **Each explore record has a `tool_results` list**, one item per tool call in the order the model wrote them. Each item has `call` (name and arguments), `status`, `content` and `latency_s`.
+  - `status` is `ok` (it ran), `invalid` (unknown tool or invalid arguments: `ToolError`) or `skipped` (over the per-turn limit).
+  - `content` is the **full** text the model received: the JSON result, or the error message.
+  - `latency_s` is the time to validate and run the call; `null` for a skipped call, which never ran.
+- The field has a default (empty list), so older records and the recordings of D26 still read. `ToolResult` and `ToolStatus` live in `call_log.py`, next to the record that holds them.
+- The record is written after the tools run, as it already was, so nothing in the order of the loop changes.
+
+**Rationale:**
+- **One record per LLM call, with the whole turn:** in this agent tools only run inside a model turn, so the turn is the natural unit. One file is always consistent: there is no second write that a crash could lose. `read_call_log` is unchanged, and the tool results come out with one Polars `explode` (`pl.read_ndjson(...).explode("tool_results").unnest("tool_results")`).
+- **Full content, as in D24:** each record is enough on its own. It is also what step 3.5 needs: CI has no datasets, so replaying the loop needs the recorded tool results, just as D26 replays the recorded answers. The cost is size: a `profile_column` result on Online Retail is 0.7-1.4 KB, so the 8 results of one turn add about 7 KB to a record of about 9 KB. The results are also repeated in the messages of the next call, which is fine for a local log.
+- **A status instead of a boolean:** "rejected" and "skipped" mean different things in the evaluation. The first is a model error; the second is our limit.
+
+**Rejected:**
+- A separate `logs/tool_calls.jsonl` with one record per tool call, joined on `run_id` and step: a cleaner split between the model and the code (the shape of OpenTelemetry spans), but two files to keep consistent, a new setting and a join to rebuild one turn.
+- Only a summary per tool call (status, latency, size, error message): a smaller log, but the last turn's results would be missing and step 3.5 would need another recording format.
+
+**Observed in one run on Online Retail with `qwen3.5:9b` (not metrics):** the 8 `profile_column` calls of the first turn took 6-27 ms each, against 10.6 s for the LLM call that asked for them.

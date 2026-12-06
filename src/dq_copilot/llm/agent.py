@@ -19,13 +19,21 @@ both phases goes to the call log under one ``run_id``.
 
 import json
 import logging
+import time
 from enum import StrEnum
 from typing import Self
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
-from dq_copilot.llm.call_log import CallLog, CallOutcome, CallPhase, LlmCallRecord
+from dq_copilot.llm.call_log import (
+    CallLog,
+    CallOutcome,
+    CallPhase,
+    LlmCallRecord,
+    ToolResult,
+    ToolStatus,
+)
 from dq_copilot.llm.client import (
     LlmError,
     LlmResponse,
@@ -77,16 +85,6 @@ class ExploreEnd(StrEnum):
     CONTEXT_BUDGET = "context_budget"  # the conversation grew too long
 
 
-class ToolResult(BaseModel):
-    """One tool call of the model and what it got back."""
-
-    model_config = ConfigDict(frozen=True)
-
-    call: ToolCall
-    content: str
-    error: bool
-
-
 class ExploreStep(BaseModel):
     """One call of the explore phase and the tools it asked for."""
 
@@ -115,11 +113,22 @@ class AgentProposal(Proposal):
 
 def run_tool(tools: DatasetTools, call: ToolCall) -> ToolResult:
     """Run one tool call; invalid calls become an error result for the model."""
+    start = time.perf_counter()
     try:
         content = tools.call(call.name, call.arguments)
     except ToolError as error:
-        return ToolResult(call=call, content=f"{TOOL_ERROR_PREFIX}{error}", error=True)
-    return ToolResult(call=call, content=content, error=False)
+        return ToolResult(
+            call=call,
+            status=ToolStatus.INVALID,
+            content=f"{TOOL_ERROR_PREFIX}{error}",
+            latency_s=time.perf_counter() - start,
+        )
+    return ToolResult(
+        call=call,
+        status=ToolStatus.OK,
+        content=content,
+        latency_s=time.perf_counter() - start,
+    )
 
 
 def run_tools(
@@ -138,7 +147,7 @@ def run_tools(
         (
             run_tool(tools, call)
             if index < max_calls
-            else ToolResult(call=call, content=skipped, error=True)
+            else ToolResult(call=call, status=ToolStatus.SKIPPED, content=skipped)
         )
         for index, call in enumerate(calls)
     ]
@@ -209,6 +218,7 @@ def explore(
         response: LlmResponse | None,
         errors: list[str],
         latency_s: float | None,
+        results: list[ToolResult] | None = None,
     ) -> LlmCallRecord:
         return LlmCallRecord(
             run_id=run_id,
@@ -223,6 +233,7 @@ def explore(
             response=response.content if response else None,
             thinking=response.thinking if response else None,
             tool_calls=response.tool_calls if response else [],
+            tool_results=results or [],
             prompt_tokens=response.prompt_tokens if response else None,
             output_tokens=response.output_tokens if response else None,
             latency_s=latency_s,
@@ -242,7 +253,7 @@ def explore(
         results = run_tools(tools, response.tool_calls, limits.max_calls_per_step)
         errors = [r.content.removeprefix(TOOL_ERROR_PREFIX) for r in results if r.error]
         outcome = CallOutcome.INVALID if errors else CallOutcome.VALID
-        call_log.write(record(outcome, response, errors, response.latency_s))
+        call_log.write(record(outcome, response, errors, response.latency_s, results))
         steps.append(ExploreStep(response=response, results=results))
         messages = [
             *messages,

@@ -16,7 +16,13 @@ from dq_copilot.llm.agent import (
     message_chars,
     propose_rules_with_tools,
 )
-from dq_copilot.llm.call_log import CallLog, CallOutcome, CallPhase, read_call_log
+from dq_copilot.llm.call_log import (
+    CallLog,
+    CallOutcome,
+    CallPhase,
+    ToolStatus,
+    read_call_log,
+)
 from dq_copilot.llm.client import LlmError, LlmResponse, OllamaClient, ToolCall
 from dq_copilot.llm.prompts import load_prompt
 from dq_copilot.llm.propose import rule_set_schema
@@ -152,7 +158,7 @@ def test_invalid_tool_call_is_sent_back_as_an_error() -> None:
     proposal, fake = run([BAD_COLUMN], [PROFILE_QTY], "Done.", VALID)
 
     (result,) = proposal.exploration[0].results
-    assert result.error
+    assert result.status is ToolStatus.INVALID
     assert result.content.startswith("error: profile_column.column: column 'price'")
     assert fake.calls[1]["messages"][-1]["content"] == result.content
     assert proposal.rule_set.rules  # the run goes on
@@ -206,7 +212,11 @@ def test_extra_tool_calls_in_one_turn_get_an_error() -> None:
     )
 
     results = proposal.exploration[0].results
-    assert [r.error for r in results] == [False, False, True]
+    assert [r.status for r in results] == [
+        ToolStatus.OK,
+        ToolStatus.OK,
+        ToolStatus.SKIPPED,
+    ]
     assert results[2].content.startswith(
         "error: limit of 2 tool calls per turn reached"
     )
@@ -296,3 +306,29 @@ def test_limits_must_be_positive(field: str) -> None:
 
     with pytest.raises(ValidationError, match=field):
         ExploreLimits(**{**values, field: 0})
+
+
+def test_tool_results_are_logged_with_the_call_that_asked_for_them() -> None:
+    _, fake = run(
+        [PROFILE_QTY, BAD_COLUMN, TEST_QTY], "Done.", VALID, max_calls_per_step=2
+    )
+
+    explore_1, explore_2, answer = read_call_log(LOG_PATH)
+
+    results = explore_1.tool_results
+    assert [r.call for r in results] == [PROFILE_QTY, BAD_COLUMN, TEST_QTY]
+    assert [r.status for r in results] == [
+        ToolStatus.OK,
+        ToolStatus.INVALID,
+        ToolStatus.SKIPPED,
+    ]
+    # Exactly what the model received in the next call, in the same order.
+    sent = fake.calls[1]["messages"][-3:]
+    assert [r.content for r in results] == [m["content"] for m in sent]
+    # Calls that ran are timed; a skipped call never ran.
+    assert results[0].latency_s >= 0
+    assert results[1].latency_s >= 0
+    assert results[2].latency_s is None
+    # Calls with no tools have no results.
+    assert explore_2.tool_results == []
+    assert answer.tool_results == []

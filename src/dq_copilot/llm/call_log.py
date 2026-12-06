@@ -5,7 +5,9 @@ options, the answer, tokens, latency and the outcome of the validation. The
 attempts of one task share a ``run_id``, so the chain "answer, errors, new
 answer" can be rebuilt. A task that uses tools has two phases: the ``explore``
 calls, where the model asks for tools (``tool_calls``), then the ``answer``
-calls; ``attempt`` counts the calls within each phase. The file is read back
+calls; ``attempt`` counts the calls within each phase. An explore record also
+holds what each tool returned (``tool_results``), so one line has the whole
+turn: what the model asked for and what it got back. The file is read back
 with ``read_call_log``, or with any JSONL tool (``polars.read_ndjson``, ``jq``).
 """
 
@@ -34,6 +36,35 @@ class CallPhase(StrEnum):
     ANSWER = "answer"  # the model writes the structured answer
 
 
+class ToolStatus(StrEnum):
+    """What happened to one tool call of the model."""
+
+    OK = "ok"  # it ran and returned a result
+    INVALID = "invalid"  # unknown tool or invalid arguments: it did not run
+    SKIPPED = "skipped"  # over the limit of tool calls per turn: it did not run
+
+
+class ToolResult(BaseModel):
+    """One tool call of the model and what it got back.
+
+    ``content`` is exactly what the model received: the JSON result, or the
+    error message. ``latency_s`` is the time to validate and run the call; it is
+    None for a call that was skipped.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    call: ToolCall
+    status: ToolStatus
+    content: str
+    latency_s: float | None = None
+
+    @property
+    def error(self) -> bool:
+        """True if the call did not run."""
+        return self.status is not ToolStatus.OK
+
+
 class LlmCallRecord(BaseModel):
     """One line of the call log."""
 
@@ -52,6 +83,7 @@ class LlmCallRecord(BaseModel):
     response: str | None = None
     thinking: str | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
+    tool_results: list[ToolResult] = Field(default_factory=list)
     prompt_tokens: int | None = None
     output_tokens: int | None = None
     latency_s: float | None = None
