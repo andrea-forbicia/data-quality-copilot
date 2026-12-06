@@ -1,9 +1,13 @@
 """Record real LLM answers once, so unit tests can replay them with no LLM.
 
-A recording is one task (proposing rules or explaining violations) for one
-dataset and one model. It keeps the input of the task (the compact profile, or
-the report), the JSON schema sent as structured output, and the call log
-records of every attempt, with the exact messages sent and the answers received.
+A recording is one task (proposing rules, proposing rules after exploring the
+data with tools, or explaining violations) for one dataset and one model. It
+keeps the input of the task (the compact profile, or the report), the JSON
+schema sent as structured output, and the call log records of every attempt,
+with the exact messages sent and the answers received. For the agent it also
+keeps the tool definitions and the limits of the explore phase; what each tool
+returned is already in the records (``tool_results``), so the replay needs no
+dataset (D31).
 
 The replay tests (``tests/llm/test_recorded.py``) run the task again with a fake
 Ollama that returns the recorded answers, and check that the messages built
@@ -11,7 +15,8 @@ today are identical to the recorded ones. A change to a prompt version, to the
 views or to the schema makes them fail: record again, or create a new prompt
 version (D21).
 
-Usage: ``python -m dq_copilot.llm.recording [--out DIR] [--models M ...]``. It
+Usage: ``python -m dq_copilot.llm.recording [--out DIR] [--models M ...]
+[--tasks T ...]``. It
 needs the datasets (``make data``) and Ollama with the models pulled, and makes
 real calls with the ``DQ_`` settings.
 """
@@ -23,12 +28,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+import polars as pl
 from pydantic import BaseModel, ConfigDict
 
 from dq_copilot.llm import explain, propose
+from dq_copilot.llm.agent import ExploreLimits, propose_rules_with_tools
 from dq_copilot.llm.call_log import CallLog, LlmCallRecord, read_call_log
 from dq_copilot.llm.client import LlmError, OllamaClient
 from dq_copilot.llm.prompts import load_prompt
+from dq_copilot.llm.tools import ToolDefinition, tool_definitions
 from dq_copilot.profiling.llm_view import LlmProfile, to_llm_view
 from dq_copilot.profiling.profile import profile_dataframe, read_dataset
 from dq_copilot.report.report import Report, build_report
@@ -41,7 +49,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_OUT = Path("tests/fixtures/llm")
 DEFAULT_MODELS = ["qwen3.5:9b", "gemma4:12b", "llama3.1:8b"]
 
-Task = Literal["propose_rules", "explain_violations"]
+Task = Literal["propose_rules", "propose_rules_agent", "explain_violations"]
+TASKS: list[Task] = ["propose_rules", "propose_rules_agent", "explain_violations"]
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,9 @@ class Recording(BaseModel):
     profile: LlmProfile | None = None
     report: Report | None = None
     schema_sent: dict[str, Any]
+    # Agent only: the tools offered in the explore phase, and its limits.
+    tools_sent: list[ToolDefinition] | None = None
+    limits: ExploreLimits | None = None
     records: list[LlmCallRecord]
 
 
@@ -100,21 +112,30 @@ def _record_task(
     task: Task,
     dataset: RecordedDataset,
     settings: Settings,
+    df: pl.DataFrame,
     profile: LlmProfile | None,
     report: Report | None,
     out: Path,
 ) -> None:
     client = OllamaClient(settings)
-    if task == "propose_rules":
+    agent = task == "propose_rules_agent"
+    limits = ExploreLimits.from_settings(settings) if agent else None
+    if task == "explain_violations":
+        version, schema = settings.explain_prompt_version, explain.explanation_schema()
+    elif task == "propose_rules":
         version, schema = settings.rules_prompt_version, propose.rule_set_schema()
     else:
-        version, schema = settings.explain_prompt_version, explain.explanation_schema()
+        version, schema = settings.agent_prompt_version, propose.rule_set_schema()
     prompt = load_prompt(settings.prompts_dir, task, version)
     with tempfile.TemporaryDirectory() as folder:
         log_path = Path(folder) / "calls.jsonl"
         call_log = CallLog(log_path)
         try:
-            if profile is not None:
+            if limits is not None:
+                propose_rules_with_tools(
+                    client, prompt, df, limits, settings.max_attempts, call_log
+                )
+            elif profile is not None:
                 propose.propose_rules(
                     client, prompt, profile, settings.max_attempts, call_log
                 )
@@ -138,6 +159,8 @@ def _record_task(
         profile=profile,
         report=report,
         schema_sent=schema,
+        tools_sent=tool_definitions() if limits is not None else None,
+        limits=limits,
         records=records,
     )
     path = out / file_name(task, dataset.name, settings.model)
@@ -145,8 +168,8 @@ def _record_task(
     logger.info("%s: %d calls recorded", path, len(records))
 
 
-def record(models: list[str], out: Path) -> None:
-    """Record both tasks on every dataset with every model."""
+def record(models: list[str], tasks: list[Task], out: Path) -> None:
+    """Record ``tasks`` on every dataset with every model."""
     out.mkdir(parents=True, exist_ok=True)
     base = Settings()
     for dataset in DATASETS:
@@ -157,8 +180,16 @@ def record(models: list[str], out: Path) -> None:
         )
         for model in models:
             settings = base.model_copy(update={"model": model})
-            _record_task("propose_rules", dataset, settings, profile, None, out)
-            _record_task("explain_violations", dataset, settings, None, report, out)
+            for task in tasks:
+                _record_task(
+                    task,
+                    dataset,
+                    settings,
+                    df,
+                    profile if task != "explain_violations" else None,
+                    report if task == "explain_violations" else None,
+                    out,
+                )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -166,9 +197,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS)
+    parser.add_argument("--tasks", nargs="+", choices=TASKS, default=TASKS)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    record(args.models, args.out)
+    record(args.models, args.tasks, args.out)
 
 
 if __name__ == "__main__":

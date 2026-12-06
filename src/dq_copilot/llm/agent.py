@@ -20,8 +20,9 @@ both phases goes to the call log under one ``run_id``.
 import json
 import logging
 import time
+from collections.abc import Mapping
 from enum import StrEnum
-from typing import Self
+from typing import Any, Protocol, Self
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
@@ -45,7 +46,7 @@ from dq_copilot.llm.prompts import Prompt
 from dq_copilot.llm.propose import Proposal, check_answer, rule_set_schema
 from dq_copilot.llm.retry import ask_with_retries, new_run_id
 from dq_copilot.llm.tools import DatasetTools, ToolError, tool_definitions
-from dq_copilot.profiling.llm_view import to_llm_view
+from dq_copilot.profiling.llm_view import LlmProfile, to_llm_view
 from dq_copilot.profiling.profile import profile_dataframe
 from dq_copilot.rules.models import RuleSet
 from dq_copilot.settings import Settings
@@ -54,6 +55,14 @@ logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "propose_rules_agent"
 TOOL_ERROR_PREFIX = "error: "
+
+
+class ToolRunner(Protocol):
+    """Runs the tool calls of the model: ``DatasetTools``, or a replay in tests."""
+
+    def call(self, name: str, arguments: Mapping[str, Any]) -> str:
+        """Return the result for the model; raise ``ToolError`` if invalid."""
+        ...
 
 
 class ExploreLimits(BaseModel):
@@ -111,7 +120,7 @@ class AgentProposal(Proposal):
     exploration_end: ExploreEnd
 
 
-def run_tool(tools: DatasetTools, call: ToolCall) -> ToolResult:
+def run_tool(tools: ToolRunner, call: ToolCall) -> ToolResult:
     """Run one tool call; invalid calls become an error result for the model."""
     start = time.perf_counter()
     try:
@@ -132,7 +141,7 @@ def run_tool(tools: DatasetTools, call: ToolCall) -> ToolResult:
 
 
 def run_tools(
-    tools: DatasetTools, calls: list[ToolCall], max_calls: int
+    tools: ToolRunner, calls: list[ToolCall], max_calls: int
 ) -> list[ToolResult]:
     """Run the first ``max_calls`` calls; the others get an error, not a result.
 
@@ -197,7 +206,7 @@ def explore(
     client: OllamaClient,
     prompt: Prompt,
     messages: list[Message],
-    tools: DatasetTools,
+    tools: ToolRunner,
     limits: ExploreLimits,
     call_log: CallLog,
     run_id: str,
@@ -309,22 +318,41 @@ def propose_rules_with_tools(
     """Explore ``df`` with tools, then ask for the rules as structured output.
 
     The model starts from the same compact profile as ``propose_rules``; the
-    tools only add detail. Raises ``LlmError`` if a call fails.
+    tools only add detail. Building both from ``df`` keeps them describing the
+    same data. Raises ``LlmError`` if a call fails.
+    """
+    profile = to_llm_view(profile_dataframe(df))
+    return run_agent(
+        client, prompt, profile, DatasetTools(df), limits, max_attempts, call_log
+    )
+
+
+def run_agent(
+    client: OllamaClient,
+    prompt: Prompt,
+    profile: LlmProfile,
+    tools: ToolRunner,
+    limits: ExploreLimits,
+    max_attempts: int,
+    call_log: CallLog,
+) -> AgentProposal:
+    """The two phases, given the profile and the tools of one dataset.
+
+    Callers use ``propose_rules_with_tools``; the replay tests call this with
+    the recorded profile and tool results, since CI has no datasets (D31).
     """
     run_id = new_run_id()
-    profile = to_llm_view(profile_dataframe(df))
+    columns = [column.name for column in profile.columns]
     messages = prompt.messages(
         profile=profile.to_json(), max_steps=str(limits.max_steps)
     )
-    exploration = explore(
-        client, prompt, messages, DatasetTools(df), limits, call_log, run_id
-    )
+    exploration = explore(client, prompt, messages, tools, limits, call_log, run_id)
     result = ask_with_retries(
         client,
         prompt,
         [*exploration.messages, prompt.final_message()],
         rule_set_schema(),
-        lambda content: check_answer(content, df.columns),
+        lambda content: check_answer(content, columns),
         max_attempts,
         call_log,
         run_id=run_id,
