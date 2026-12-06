@@ -12,10 +12,12 @@ from dq_copilot.llm.agent import (
     AgentProposal,
     ExploreEnd,
     ExploreLimits,
+    estimate_next_prompt_tokens,
+    message_chars,
     propose_rules_with_tools,
 )
 from dq_copilot.llm.call_log import CallLog, CallOutcome, CallPhase, read_call_log
-from dq_copilot.llm.client import LlmError, OllamaClient, ToolCall
+from dq_copilot.llm.client import LlmError, LlmResponse, OllamaClient, ToolCall
 from dq_copilot.llm.prompts import load_prompt
 from dq_copilot.llm.propose import rule_set_schema
 from dq_copilot.llm.tools import tool_definitions
@@ -224,6 +226,49 @@ def test_context_budget_stops_the_exploration() -> None:
     assert len(fake.calls) == 2
     # The results of the last step still reach the answer phase.
     assert fake.calls[1]["messages"][-2]["role"] == "tool"
+
+
+def test_tool_results_are_counted_before_the_next_call() -> None:
+    # The first call used 2000 + 40 tokens, under the budget of 2100; with the
+    # two tool results the next prompt is estimated at about 2180, over it.
+    proposal, fake = run([PROFILE_QTY, TEST_QTY], VALID, max_context_tokens=2100)
+
+    assert proposal.exploration_end is ExploreEnd.CONTEXT_BUDGET
+    assert len(fake.calls) == 2  # no second explore call: straight to the answer
+    assert fake.calls[1]["format"] == rule_set_schema()
+
+
+def response(prompt_tokens: int | None, output_tokens: int = 10) -> LlmResponse:
+    return LlmResponse(
+        model="m",
+        content="",
+        prompt_tokens=prompt_tokens,
+        output_tokens=output_tokens,
+        latency_s=1.0,
+    )
+
+
+def test_estimate_scales_the_measured_tokens_per_character() -> None:
+    sent = [{"role": "user", "content": "x" * 1000}]
+    grown = [*sent, {"role": "tool", "tool_name": "t", "content": "y" * 1000}]
+    ratio = message_chars(grown) / message_chars(sent)  # a little over 2
+
+    estimate = estimate_next_prompt_tokens(response(300), sent, grown)
+
+    assert estimate == round(300 * ratio)
+
+
+def test_estimate_is_never_below_the_measured_tokens() -> None:
+    sent = [{"role": "user", "content": "x" * 1000}]
+
+    # Nothing added, but the answer itself took 50 tokens.
+    assert estimate_next_prompt_tokens(response(300, 50), sent, sent) == 350
+
+
+def test_estimate_without_token_counts_is_zero() -> None:
+    sent = [{"role": "user", "content": "x"}]
+
+    assert estimate_next_prompt_tokens(response(None), sent, sent) == 0
 
 
 def test_finishing_wins_over_the_context_budget() -> None:

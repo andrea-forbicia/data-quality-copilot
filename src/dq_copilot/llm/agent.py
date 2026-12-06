@@ -17,6 +17,7 @@ whole answer and would leave no room for tool calls (see D28). Every call of
 both phases goes to the call log under one ``run_id``.
 """
 
+import json
 import logging
 from enum import StrEnum
 from typing import Self
@@ -157,6 +158,32 @@ def _tool_message(result: ToolResult) -> Message:
     return {"role": "tool", "tool_name": result.call.name, "content": result.content}
 
 
+def message_chars(messages: list[Message]) -> int:
+    """Size of a conversation in characters, measured the same way every time."""
+    return len(json.dumps(messages, ensure_ascii=False))
+
+
+def estimate_next_prompt_tokens(
+    response: LlmResponse, sent: list[Message], messages: list[Message]
+) -> int:
+    """Estimate the prompt tokens of the next call, before making it.
+
+    ``response`` answered the conversation ``sent``; ``messages`` is that
+    conversation plus the answer and the tool results. The tokens per character
+    are measured on the last call (its ``prompt_tokens`` over the size of
+    ``sent``), so the estimate follows the tokenizer of the model in use. The
+    tool definitions and the chat template are counted in ``prompt_tokens`` but
+    not in the characters, so the ratio comes out a little high: the estimate
+    errs on the safe side. It is never below the tokens already measured.
+    Without token counts there is nothing to measure, and the result is 0.
+    """
+    if response.prompt_tokens is None:
+        return 0
+    measured = response.prompt_tokens + (response.output_tokens or 0)
+    tokens_per_char = response.prompt_tokens / max(message_chars(sent), 1)
+    return max(measured, round(message_chars(messages) * tokens_per_char))
+
+
 def explore(
     client: OllamaClient,
     prompt: Prompt,
@@ -168,10 +195,11 @@ def explore(
 ) -> Exploration:
     """Let the model call tools until it stops or a limit is reached.
 
-    The context budget is checked after each call, on the prompt and answer
-    tokens it used: the tool results just added are not counted yet, which is
-    why the budget leaves a margin below ``num_ctx``. Raises ``LlmError`` if a
-    call fails; the failed call is still logged.
+    Before each call after the first, the size of the next prompt is estimated
+    (``estimate_next_prompt_tokens``), tool results included; if it reaches the
+    context budget, the phase ends without making the call. The budget stays
+    below ``num_ctx`` to leave room for the final request and answer. Raises
+    ``LlmError`` if a call fails; the failed call is still logged.
     """
     definitions = tool_definitions()
     steps: list[ExploreStep] = []
@@ -210,6 +238,7 @@ def explore(
                 record(CallOutcome.ERROR, error.response, [str(error)], error.latency_s)
             )
             raise
+        sent = messages
         results = run_tools(tools, response.tool_calls, limits.max_calls_per_step)
         errors = [r.content.removeprefix(TOOL_ERROR_PREFIX) for r in results if r.error]
         outcome = CallOutcome.INVALID if errors else CallOutcome.VALID
@@ -228,13 +257,14 @@ def explore(
                 len(steps),
             )
             return Exploration(messages=messages, steps=steps, end=ExploreEnd.FINISHED)
-        used = (response.prompt_tokens or 0) + (response.output_tokens or 0)
-        if used >= limits.max_context_tokens:
+        estimate = estimate_next_prompt_tokens(response, sent, messages)
+        if estimate >= limits.max_context_tokens:
             logger.warning(
-                "%s %s: %d of %d context tokens used, asking for the answer",
+                "%s %s: next call would use about %d context tokens, over the "
+                "budget of %d: asking for the answer",
                 client.model,
                 prompt.name,
-                used,
+                estimate,
                 limits.max_context_tokens,
             )
             return Exploration(
