@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup data inject lint test record eval api
+.PHONY: help setup data inject lint test record eval score api
+
+# A new folder for each evaluation; `make score EVAL_OUT=...` scores an old one.
+EVAL_OUT ?= eval/results/$(shell date -u +%Y%m%dT%H%M%SZ)
 
 help: ## Show the available targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -24,9 +27,12 @@ test: ## Run the unit tests (no LLM calls)
 record: ## Record real LLM answers for the replay tests (needs Ollama and make data)
 	uv run python -m dq_copilot.llm.recording
 
-eval: ## Run the evaluation suite with real LLM calls
-	@echo "Not implemented yet: the evaluation suite arrives in phase 4." >&2
-	@exit 1
+eval: ## Ask every model for rules on every dataset, then score them (needs Ollama and make inject)
+	uv run python -m dq_copilot.evaluation.generate --out $(EVAL_OUT)
+	uv run python -m dq_copilot.evaluation.score $(EVAL_OUT)
+
+score: ## Score saved evaluation runs again, no LLM call (EVAL_OUT=folder)
+	uv run python -m dq_copilot.evaluation.score $(EVAL_OUT)
 
 api: ## Run the API locally
 	@echo "Not implemented yet: the API arrives in phase 5." >&2

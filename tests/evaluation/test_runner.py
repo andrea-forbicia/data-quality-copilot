@@ -1,0 +1,166 @@
+"""Tests for the two phases of the evaluation, with a fake Ollama and tiny data."""
+
+import json
+from pathlib import Path
+
+import httpx
+import ollama
+import polars as pl
+import pytest
+
+from dq_copilot.evaluation.generate import (
+    EvalDataset,
+    eval_datasets,
+    generate,
+    read_runs,
+)
+from dq_copilot.evaluation.inject import ERRORS_SCHEMA
+from dq_copilot.evaluation.score import SCORES_FILE, score, summary_table
+from dq_copilot.llm.client import OllamaClient
+from dq_copilot.settings import Settings
+
+PROMPTS = Path(__file__).parents[2] / "prompts"
+CONFIG = Path(__file__).parents[2] / "eval" / "injection.toml"
+
+RULES = {
+    "rules": [
+        {"rule": "range", "column": "age", "min": 0, "max": 120},
+        {"rule": "not_null", "column": "country"},
+    ]
+}
+
+
+class FakeOllama:
+    """Loads with no messages, explores without tools, answers with ``RULES``."""
+
+    def __init__(self, fail_load: bool = False, fail_chat: bool = False) -> None:
+        self.fail_load = fail_load
+        self.fail_chat = fail_chat
+        self.calls: list[dict] = []
+
+    def chat(self, **kwargs: object) -> ollama.ChatResponse:
+        self.calls.append(kwargs)
+        if not kwargs["messages"]:
+            if self.fail_load:
+                raise ollama.ResponseError("model not found", status_code=404)
+            return reply("")
+        if self.fail_chat:
+            raise httpx.ReadTimeout("timed out")
+        # The explore phase sends no schema; ending it takes a text answer.
+        return reply(json.dumps(RULES) if kwargs["format"] else "Done exploring.")
+
+
+def reply(content: str) -> ollama.ChatResponse:
+    return ollama.ChatResponse(
+        model="fake",
+        done=True,
+        done_reason="stop",
+        prompt_eval_count=100,
+        eval_count=10,
+        message=ollama.Message(role="assistant", content=content),
+    )
+
+
+@pytest.fixture
+def dataset(tmp_path: Path) -> EvalDataset:
+    source = tmp_path / "people.csv"
+    source.write_text("age,country\n30,Italy\n41,NA\n25,France\n")
+    folder = tmp_path / "eval" / "people"
+    folder.mkdir(parents=True)
+    # Row 0: age 999 injected; row 1 keeps the source's null country.
+    pl.DataFrame(
+        {"age": [999, 41, 25], "country": ["Italy", None, "France"]}
+    ).write_parquet(folder / "people.parquet")
+    pl.DataFrame(
+        [(0, "age", "out_of_range", "30", "999", None)],
+        schema=ERRORS_SCHEMA,
+        orient="row",
+    ).write_parquet(folder / "errors.parquet")
+    return EvalDataset(
+        name="people",
+        data=folder / "people.parquet",
+        errors=folder / "errors.parquet",
+        source=source,
+        null_values=["NA"],
+    )
+
+
+def settings() -> Settings:
+    return Settings(prompts_dir=PROMPTS, _env_file=None)
+
+
+def run_grid(dataset: EvalDataset, out: Path, fakes: dict[str, FakeOllama]) -> list:
+    def make_client(s: Settings) -> OllamaClient:
+        return OllamaClient(s, client=fakes[s.model])
+
+    return generate(
+        [dataset],
+        list(fakes),
+        ["propose_rules", "propose_rules_agent"],
+        settings(),
+        out,
+        make_client=make_client,
+    )
+
+
+def test_generate_then_score(dataset: EvalDataset, tmp_path: Path) -> None:
+    out = tmp_path / "results"
+    fakes = {"good": FakeOllama(), "down": FakeOllama(fail_chat=True)}
+
+    runs = run_grid(dataset, out, fakes)
+
+    assert [(r.model, r.mode, r.error is None) for r in runs] == [
+        ("good", "propose_rules", True),
+        ("good", "propose_rules_agent", True),
+        ("down", "propose_rules", False),
+        ("down", "propose_rules_agent", False),
+    ]
+    assert read_runs(out) == runs
+    # Each model is loaded once, before its runs.
+    assert fakes["good"].calls[0]["messages"] == []
+    assert sum(not c["messages"] for c in fakes["good"].calls) == 1
+
+    scores = score(out)
+
+    good, agent, down, _ = scores
+    assert good.rules == 2
+    assert (good.recall.injected, good.recall.caught) == (1, 1)
+    # not_null on "country" fails on the source's own null: a false alarm.
+    assert (good.false_alarms.failed, good.false_alarms.ran) == (1, 2)
+    assert good.calls is not None and good.calls.valid_first_attempt
+    assert good.calls.prompt_tokens == 100
+    # The agent run: one explore call, then the answer.
+    assert agent.calls is not None and agent.calls.calls == 2
+    # A failed run catches nothing, and its failed call is still counted.
+    assert down.rules == 0 and down.recall.caught == 0 and down.error
+    assert down.calls is not None and not down.calls.valid
+    assert len((out / SCORES_FILE).read_text().splitlines()) == 4
+    assert summary_table(scores).height == 4
+
+
+def test_a_model_that_cannot_load_is_skipped(
+    dataset: EvalDataset, tmp_path: Path
+) -> None:
+    fakes = {"missing": FakeOllama(fail_load=True), "good": FakeOllama()}
+
+    runs = run_grid(dataset, tmp_path / "results", fakes)
+
+    assert {r.model for r in runs} == {"good"}
+
+
+def test_generate_refuses_a_folder_with_runs(
+    dataset: EvalDataset, tmp_path: Path
+) -> None:
+    out = tmp_path / "results"
+    run_grid(dataset, out, {"good": FakeOllama()})
+
+    with pytest.raises(FileExistsError):
+        run_grid(dataset, out, {"good": FakeOllama()})
+
+
+def test_eval_datasets_follow_the_injection_config() -> None:
+    datasets = eval_datasets(CONFIG, Path("eval/data"))
+
+    assert [d.name for d in datasets] == ["penguins", "adult", "online_retail"]
+    assert datasets[0].data == Path("eval/data/penguins/penguins.parquet")
+    assert datasets[0].null_values == ["NA"]

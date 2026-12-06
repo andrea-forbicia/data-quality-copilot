@@ -41,6 +41,8 @@ The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment va
 
 `make inject` writes copies of the datasets with known errors into `eval/data/` (nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows), with the list of every injected error. The errors are configured in [`eval/injection.toml`](eval/injection.toml) with a fixed seed; [`eval/injected.json`](eval/injected.json) holds the counts and checksums, so a run that leaves it unchanged produced identical files.
 
+`make eval` then asks every model for rules on every dataset with injected errors, with and without tool calling, and saves the rules and call logs into a new `eval/results/<timestamp>/`; it then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder. `make score EVAL_OUT=<folder>` scores saved runs again without calling the LLM. It needs Ollama with the three models pulled.
+
 To see the compact profile the LLM reads for a dataset:
 
 ```bash
