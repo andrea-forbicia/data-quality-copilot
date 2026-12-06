@@ -191,3 +191,22 @@ def test_env_example_lists_every_setting() -> None:
 
     for name in Settings.model_fields:
         assert f"DQ_{name.upper()}=" in example
+
+
+def test_load_sends_no_messages_and_the_same_options() -> None:
+    fake = FakeOllama(answer(""))
+    client = OllamaClient(Settings(), client=fake)
+
+    assert client.load() >= 0
+
+    (call,) = fake.calls
+    assert call["messages"] == []
+    assert call["options"] == client.options
+
+
+def test_load_failure_is_llm_error() -> None:
+    error = ollama.ResponseError("model 'nope' not found", status_code=404)
+    client = OllamaClient(Settings(), client=FakeOllama(error))
+
+    with pytest.raises(LlmError, match="not found"):
+        client.load()

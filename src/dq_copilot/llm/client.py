@@ -93,6 +93,35 @@ class OllamaClient:
             host=str(settings.ollama_url), timeout=settings.request_timeout_s
         )
 
+    def _request(self, **kwargs: Any) -> tuple[ollama.ChatResponse, float]:
+        """One request to Ollama, with its latency; failures become ``LlmError``."""
+        start = time.perf_counter()
+        try:
+            response = self._client.chat(model=self.model, **kwargs)
+        except ollama.ResponseError as error:
+            # For example 404 when the model has not been pulled.
+            raise LlmError(
+                f"{self.model}: {error}", latency_s=time.perf_counter() - start
+            ) from error
+        except (ConnectionError, httpx.HTTPError) as error:
+            # Ollama not running, wrong URL, or no answer within the timeout.
+            raise LlmError(
+                f"{self.model}: {type(error).__name__}: {error}",
+                latency_s=time.perf_counter() - start,
+            ) from error
+        return response, time.perf_counter() - start
+
+    def load(self) -> float:
+        """Load the model into memory without generating; return the seconds taken.
+
+        Ollama loads a model on a chat request with no messages. The options are
+        the same as for ``chat``: a different context size would load the model
+        again on the first real call. The evaluation calls this before timing a
+        model, so the latency of its first run does not include the load (D35).
+        """
+        _, latency = self._request(messages=[], options=self.options)
+        return latency
+
     def chat(
         self,
         messages: Sequence[Message],
@@ -105,28 +134,13 @@ class OllamaClient:
         shape is not the meaning: the caller still validates the answer. With
         ``tools``, the model may answer with tool calls instead of text.
         """
-        start = time.perf_counter()
-        try:
-            response = self._client.chat(
-                model=self.model,
-                messages=list(messages),
-                format=dict(schema) if schema is not None else None,
-                tools=[dict(tool) for tool in tools] if tools is not None else None,
-                think=self.think,
-                options=self.options,
-            )
-        except ollama.ResponseError as error:
-            # For example 404 when the model has not been pulled.
-            raise LlmError(
-                f"{self.model}: {error}", latency_s=time.perf_counter() - start
-            ) from error
-        except (ConnectionError, httpx.HTTPError) as error:
-            # Ollama not running, wrong URL, or no answer within the timeout.
-            raise LlmError(
-                f"{self.model}: {type(error).__name__}: {error}",
-                latency_s=time.perf_counter() - start,
-            ) from error
-        latency = time.perf_counter() - start
+        response, latency = self._request(
+            messages=list(messages),
+            format=dict(schema) if schema is not None else None,
+            tools=[dict(tool) for tool in tools] if tools is not None else None,
+            think=self.think,
+            options=self.options,
+        )
         answer = LlmResponse(
             model=self.model,
             content=response.message.content or "",
