@@ -509,3 +509,29 @@ All three runs gave valid rules at the first answer attempt. So whether the mode
 - Only a summary per tool call (status, latency, size, error message): a smaller log, but the last turn's results would be missing and step 3.5 would need another recording format.
 
 **Observed in one run on Online Retail with `qwen3.5:9b` (not metrics):** the 8 `profile_column` calls of the first turn took 6-27 ms each, against 10.6 s for the LLM call that asked for them.
+
+## D31 - Agent runs replayed with recorded tool results, no dataset in CI (2026-12-06, step 3.5)
+
+**Context:** the replay tests of D26 cover the single-call tasks. The agent (D28) also runs tools between the LLM calls, and the tools read the dataset, which is not in the repository or in CI. Since D30 every explore record holds the full content of each tool result, so a recording already has everything the model received.
+
+**Decision:**
+- **Recorded tool results.** In the replay the tools do not run: `ReplayTools` returns the recorded `content` of each call in order, and raises `ToolError` for a call that was rejected. Calls skipped by the per-turn limit (D29) never reach the tools, so they are not replayed: the loop rebuilds them. The model must ask for the same tool with the same arguments as in the recording, or the test fails.
+- **A third task in `make record`:** `propose_rules_agent`, on Penguins and Online Retail with the three models. The recording also holds the tool definitions sent and the `ExploreLimits` of the run. `--tasks` records only some tasks, so a new task does not re-record the old ones.
+- **`run_agent`** takes the profile and a `ToolRunner` (a `Protocol` with one `call` method, which `DatasetTools` already has); `propose_rules_with_tools` builds both from the DataFrame and calls it. The answer is checked against the columns of the profile.
+- **Drift checks,** on top of those of D26: the tool definitions must equal the recorded ones; explore calls are sent with tools and no `format`, answer calls with `format` and no tools; every recorded tool result must be used. The comparison of the records leaves out each tool's `latency_s`, which changes at every run.
+- A test fails if no recording has a tool call that ran, so the explore loop cannot silently lose its coverage when re-recorded.
+
+**Rationale:**
+- The subject of the test is the loop: the order of messages, the tool messages, the limits, the call log, the hand-over to the answer phase. The tools have their own tests on small DataFrames (`test_tools.py`).
+- Both datasets stay covered. Online Retail (about 540,000 rows) is the one where the context budget of D29 matters, and it could not go into a fixture.
+- No new format: a recording is still "task input + call log records", because D30 put the tool results in the log.
+
+**Rejected:**
+- The dataset inside the fixture, with the tools run again and their output compared to the recorded one: it would also catch drift in the tools, but it only works for Penguins and would need two replay paths.
+
+**Observed while recording (one run each, not metrics):** all 6 agent runs gave valid rules at the first answer attempt.
+- `qwen3.5:9b` called `profile_column` 8 times in one turn on Penguins, and 4 times on Online Retail, where the context budget then ended the phase (estimate 5177 tokens, budget 4915).
+- `gemma4:12b` called no tool on Penguins. On Online Retail it made three turns with one tool each (`sample_rows`, then `test_rule` twice) before answering.
+- `llama3.1:8b` called no tool on either dataset.
+
+So the recordings cover the three ways the explore phase ends in practice: no tool, several turns, and the context budget. Rejected and skipped tool calls never occurred, so they stay covered by the hand-written fakes of `test_agent.py`. Changing one word of a tool description made exactly the 6 agent replays fail. The 18 recordings total about 590 KB.
