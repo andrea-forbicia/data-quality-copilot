@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 3 - Tool calling
-- **Last completed step:** 2.7 (phase 2 complete)
-- **Next step:** 3.1
+- **Last completed step:** 3.1
+- **Next step:** 3.2
 - **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
 
 ## How to work with me

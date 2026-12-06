@@ -49,10 +49,10 @@ Result: the LLM reads the profile and proposes valid rules, which the engine run
 Result: the LLM decides on its own which information to investigate before proposing rules.
 
 **Build**
-- [ ] 3.1 Define the tools the LLM can call, for example:
-  - [ ] 3.1.1 `profile_column`: detailed statistics for one column.
-  - [ ] 3.1.2 `sample_rows`: a few sample rows, with a limit.
-  - [ ] 3.1.3 `test_rule`: tries a rule and returns how many rows violate it.
+- [x] 3.1 Define the tools the LLM can call, for example:
+  - [x] 3.1.1 `profile_column`: detailed statistics for one column.
+  - [x] 3.1.2 `sample_rows`: a few sample rows, with a limit.
+  - [x] 3.1.3 `test_rule`: tries a rule and returns how many rows violate it.
 - [ ] 3.2 Agent loop: the LLM calls tools, receives the results, decides whether to continue or propose the final rules.
 - [ ] 3.3 Safety limits: maximum number of steps, validated tool arguments, no access outside the dataset.
 - [ ] 3.4 Log every tool call.

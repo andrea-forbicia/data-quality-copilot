@@ -67,7 +67,8 @@ def shorten(value: Value, max_length: int) -> Value:
     return value
 
 
-def _column_view(column: ColumnProfile, max_length: int) -> LlmColumn:
+def column_view(column: ColumnProfile, max_length: int = MAX_TEXT_LENGTH) -> LlmColumn:
+    """Build the compact view of one column."""
     # A top count of 1 means no value repeats: the "most frequent" values are
     # then an arbitrary sample and would only waste tokens.
     repeats = any(vc.count > 1 for vc in column.top_values)
@@ -94,7 +95,7 @@ def to_llm_view(
     """Build the compact view of a profile."""
     return LlmProfile(
         rows=profile.row_count,
-        columns=[_column_view(c, max_text_length) for c in profile.columns],
+        columns=[column_view(c, max_text_length) for c in profile.columns],
     )
 
 

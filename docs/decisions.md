@@ -405,3 +405,28 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Replaying the answers without comparing the messages: more robust to changes, but a recorded answer could outlive the prompt it was recorded for, and an edit to `v1` would go unnoticed.
 
 **Observed while recording (one run each, not metrics):** all 12 runs were valid at the first attempt, so no real invalid answer was captured. The retry path remains covered by the hand-written fakes. Changing one word of `prompts/propose_rules/v1/system.md` made exactly the 6 proposal replays fail; restoring it made them pass.
+
+## D27 - Tool arguments as Pydantic models, flat schemas for Ollama, three tools (2026-12-06, step 3.1)
+
+**Context:** in phase 3 the model can look at the dataset before proposing rules, through tools it calls by name. The arguments of a tool call are LLM output like any other, so they must be validated before anything runs (CLAUDE.md: the LLM does not execute code, output is always validated). Ollama takes each tool as a name, a description and a JSON schema of its parameters.
+
+**Decision:**
+- **One Pydantic model per tool's arguments** (`ProfileColumnArgs`, `SampleRowsArgs`), with `extra="forbid"` and strict types as for rules. The column is checked against the dataset with the same validator the rules use (`check_column_in_context`). `test_rule` takes one catalog rule and validates it with the same `Rule` union used for proposed rules. Arguments go through JSON (`validate_json`), as for rules, so the same strict checks apply. Invalid arguments or an unknown tool raise `ToolError`, with a message written for the model (`<tool>.<field>: <error>`, the format of D23).
+- **Flat parameter schemas.** The `ollama` 0.6.4 library parses every tool through its own `Tool` model, which keeps only `type`, `items`, `description` and `enum` for each property and **silently drops** `anyOf`, `$ref`, `const` and bounds such as `minimum`. So the Pydantic schema is flattened (`flat_property`): `anyOf` becomes a list of types, `const` a one-value `enum`, `$ref` its definition. Limits the schema cannot carry ("from 1 to 20", the ISO date format) are written in the descriptions. A test checks that every definition comes out of the library unchanged.
+- **`test_rule` as one flat object.** A nested rule (a union of models) would not survive the flattening, so `catalog_parameters()` merges the fields of all rule types into one object: `rule` as an enum, then every field once, with its type list and a description that says which rule types use it (`range: Lowest accepted value. row_count: Fewest rows.`). Null fields are dropped before validation, so a model that sends every field with `null` for the unused ones is not rejected.
+- **Three tools**, all reading only the DataFrame given to `DatasetTools`: no path, no code, no SQL.
+  - `profile_column`: the profile of one column with 20 frequent values and 10 examples instead of 5 and 3, in the compact LLM view.
+  - `sample_rows`: `n` rows (default 5, at most 20) drawn at random with a fixed seed, each with its position.
+  - `test_rule`: runs the rule with the existing engine and returns outcome, violating rows, message and up to 3 example rows, without echoing the rule. A rule that cannot be applied (regex on a number) is a result with outcome `error`, not a `ToolError`: the arguments were valid, the data says no.
+- Text longer than 80 characters is truncated in every result, as in the LLM view.
+
+**Rationale:**
+- One source of truth: the schema the model sees and the validation come from the same models, as in D22 and D23, and the catalog fields of `test_rule` are generated, so a new rule parameter appears in the tool without editing it.
+- Flattening instead of fighting the library: bypassing the `ollama` client would mean dropping D19. What the schema cannot say is still enforced by Pydantic, which is the real guard anyway; the schema only guides the model.
+- A random sample with a fixed seed: the first rows are often sorted or atypical, and a fixed seed keeps tool results (and future recordings) reproducible.
+- Tool descriptions live in the code next to their schemas, like the field descriptions of the rules (D22): they describe the contract of the function, not the task. The task instructions stay in `prompts/`.
+
+**Rejected:**
+- Passing Python functions as tools (`tools=[profile_column]`), with the schema inferred by the library from type hints and docstrings: less code, but implicit, with no bounds, and the validation would still be separate.
+- Starting with only `profile_column` and `sample_rows`: a simpler loop, but `test_rule` is what lets the model check a rule against the data before proposing it, at no extra risk because it reuses the catalog models and the engine.
+- `test_rule` with the rule as a JSON string argument: it would survive the library, but the model would have to write JSON inside JSON and the catalog fields would not be described.
