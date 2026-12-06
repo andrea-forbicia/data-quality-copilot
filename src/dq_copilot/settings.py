@@ -99,13 +99,13 @@ class Settings(BaseSettings):
         "directory unless absolute.",
     )
     rules_prompt_version: str = Field(
-        default="v1",
+        default="v2",
         pattern=r"^v[1-9][0-9]*$",
         description="Version of the prompt that proposes rules, a folder under "
         "prompts/propose_rules/.",
     )
     agent_prompt_version: str = Field(
-        default="v1",
+        default="v2",
         pattern=r"^v[1-9][0-9]*$",
         description="Version of the prompt that proposes rules after exploring "
         "the data with tools, a folder under prompts/propose_rules_agent/.",

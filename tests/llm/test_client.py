@@ -155,7 +155,8 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert settings.max_attempts == 3
     assert settings.llm_log_path == Path("logs/llm_calls.jsonl")
     assert settings.prompts_dir == Path("prompts")
-    assert settings.rules_prompt_version == "v1"
+    assert settings.rules_prompt_version == "v2"
+    assert settings.agent_prompt_version == "v2"
     assert settings.explain_prompt_version == "v1"
 
 

@@ -89,22 +89,27 @@ def test_invalid_name_or_version(tmp_path: Path, name: str, version: str) -> Non
 # The rule proposal prompt
 
 
-# Both rule prompts describe the same catalog and answer format.
+# Both rule prompts describe the same catalog and answer format, in every version.
 RULE_PROMPTS = ["propose_rules", "propose_rules_agent"]
+RULE_VERSIONS = ["v1", "v2"]
 
 
-@pytest.fixture(params=RULE_PROMPTS)
+@pytest.fixture(
+    params=[(name, version) for name in RULE_PROMPTS for version in RULE_VERSIONS]
+)
 def system_text(request: pytest.FixtureRequest) -> str:
-    return (PROMPTS_DIR / request.param / "v1" / "system.md").read_text()
+    name, version = request.param
+    return (PROMPTS_DIR / name / version / "system.md").read_text()
 
 
-def test_propose_rules_v1_renders_with_a_profile() -> None:
+@pytest.mark.parametrize("version", RULE_VERSIONS)
+def test_propose_rules_renders_with_a_profile(version: str) -> None:
     profile = LlmProfile(
         rows=2, columns=[LlmColumn(name="id", type="integer", null_pct=0, distinct=2)]
     )
     profile_json = profile.model_dump_json(exclude_none=True)
 
-    prompt = load_prompt(PROMPTS_DIR, "propose_rules", "v1")
+    prompt = load_prompt(PROMPTS_DIR, "propose_rules", version)
     system, user = prompt.messages(profile=profile_json)
 
     assert prompt.placeholders == {"profile"}
@@ -153,8 +158,11 @@ def test_propose_rules_v1_retry_message() -> None:
         prompt.retry_message()
 
 
-def test_propose_rules_agent_v1_renders_with_tools_and_final_message() -> None:
-    prompt = load_prompt(PROMPTS_DIR, "propose_rules_agent", "v1")
+@pytest.mark.parametrize("version", RULE_VERSIONS)
+def test_propose_rules_agent_renders_with_tools_and_final_message(
+    version: str,
+) -> None:
+    prompt = load_prompt(PROMPTS_DIR, "propose_rules_agent", version)
 
     system, user = prompt.messages(profile='{"rows": 2}', max_steps="6")
 
