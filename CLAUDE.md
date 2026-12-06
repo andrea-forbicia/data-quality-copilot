@@ -15,9 +15,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 4.2
-- **Next step:** 4.3
-- **Open notes:** none.
+- **Last completed step:** 4.3
+- **Next step:** 4.4
+- **Open notes:** `eval/results/20261206T125100Z/` (first full run) is not committed yet: step 4.5 decides what to keep in git.
 
 ## How to work with me
 
@@ -111,7 +111,8 @@ Add a new type only after discussing it with me.
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
 - `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view, a schema or a tool; `--tasks` records only some tasks)
-- `make eval`: evaluation suite with real LLM calls (not implemented yet, phase 4)
+- `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid
+- `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call
 - `make api`: run the API locally (not implemented yet, phase 5)
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
 

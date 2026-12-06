@@ -18,7 +18,7 @@ The definitions are in D34:
 from collections import defaultdict
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from dq_copilot.evaluation.inject import ROW, ErrorType
 from dq_copilot.llm.call_log import CallOutcome, CallPhase, LlmCallRecord
@@ -65,6 +65,7 @@ class ColumnRecall(BaseModel):
     injected: int
     caught: int
 
+    @computed_field
     @property
     def recall(self) -> float | None:
         return _ratio(self.caught, self.injected)
@@ -81,6 +82,7 @@ class Recall(BaseModel):
     # Injected, but not detectable by the catalog: kept out of the recall.
     duplicates: int
 
+    @computed_field
     @property
     def recall(self) -> float | None:
         return _ratio(self.caught, self.injected)
@@ -133,15 +135,18 @@ class FalseAlarms(BaseModel):
 
     rules: list[RuleAlarm]
 
+    @computed_field
     @property
     def ran(self) -> int:
         """Rules that passed or failed; a rule that could not run is neither."""
         return sum(r.outcome is not Outcome.ERROR for r in self.rules)
 
+    @computed_field
     @property
     def failed(self) -> int:
         return sum(r.outcome is Outcome.FAILED for r in self.rules)
 
+    @computed_field
     @property
     def rate(self) -> float | None:
         return _ratio(self.failed, self.ran)
@@ -177,6 +182,7 @@ class RunCalls(BaseModel):
     llm_latency_s: float
     tool_latency_s: float
 
+    @computed_field
     @property
     def latency_s(self) -> float:
         """Time spent in the LLM calls and in the tools they asked for."""
