@@ -591,3 +591,26 @@ So the recordings cover the three ways the explore phase ends in practice: no to
 | Online Retail | 547,328 | 21,676 (5,419 per injection) | 5,419 |
 
 Checked on the real files: the cells that differ from the source are exactly the listed cell errors, the appended rows equal their source rows, no source row of a copy has an injected error, and two runs give the same checksums.
+
+## D34 - Evaluation metrics: same-column recall, false alarms per rule on the source (2026-12-06, step 4.2)
+
+**Context:** step 4.2 defines how the proposed rules and the LLM calls are scored. Since D33 the ground truth is a list of injected cells. The source datasets are not clean, so a flag that is not an injected error may still be a real, pre-existing problem: no definition can tell it from a false alarm without labels we do not have.
+
+**Decision:** `dq_copilot.evaluation.metrics`, pure functions with no LLM call.
+- **Flagged cells:** a rule flags the (row, column) cells that break it **only if it failed**. A `not_null` within its threshold passed, so it raises no alarm and flags nothing. `type` and `row_count` check a whole column or table and flag no rows; a rule that could not run flags nothing. The engine has a new `violating_positions`, which reuses the same expression as `run_rule`, because a report needs a few examples and the evaluation needs every row.
+- **Recall (4.2.1): an injected error is caught only when a failed rule on the same column flags its row.** It is computed in total and per injection (column and error type). Duplicate rows are counted apart, as "not detectable by the current catalog" (D33).
+- **False alarms (4.2.2): per rule, on the source.** The rules proposed on the corrupted dataset are run on the source dataset. A rule that fails there is a false alarm. The rate is the share among the rules that ran; a rule that could not run is reported but is neither. Each rule also gets the share of source rows it flags.
+- **First-attempt validity (4.2.3):** a run is valid at the first attempt when its first `answer` call (attempt 1) passed validation. Explore calls do not count: they are not validated against the schema. The rate is the share of runs.
+- **Latency and tokens (4.2.4):** summed over every call of a `run_id`, explore and answer, with the time of the tools kept apart from the time of the LLM. A call that failed has no tokens and counts as zero.
+
+**Rationale:**
+- Same-column recall measures whether the model understood the right problem. With "any rule on the row", a `not_null` on Online Retail's `CustomerID`, which is null in about a quarter of the rows before any injection, would "catch" a quarter of the errors injected in other columns by chance. One error per row (D33) makes the attribution exact.
+- Counting only failed rules matches what a user sees: a rule that passes raises no alarm, even if some rows break it.
+- False alarms per rule match the roadmap ("rules flagging problems on clean data") and what a user experiences, an alarm that fires. They do not depend on how many errors were injected. The rate is an **upper bound**: a correct rule that catches a pre-existing error counts as a false alarm. The flagged share tells a rule that fires on a few rows from one that fires on a quarter of them.
+- Validity on the answer call only, because that is the only call with a schema to pass; the retries of D20 are what the metric is meant to expose.
+
+**Rejected:**
+- Recall on the row, with any rule: simpler and closer to "the row was flagged", but inflated by rules on columns with many pre-existing errors.
+- False alarms as 1 − precision on the flagged cells of the corrupted dataset: the classic metric, paired with recall for an F1, but it depends on the 1% injection rate, and a correct rule on a column with many pre-existing errors would look very poor. The number is hard to explain.
+
+**Checked on the hand-written `examples/rules/penguins.json` (not an LLM output, not a metric):** recall 15 of 25 injected cells (no rule on `species` nulls, and the `flipper_length_mm` range is missing), 5 duplicates apart; on the source, 1 false alarm out of 10 rules: `not_null` on `body_mass_g`, broken by the 2 rows that are null in the original data. That is exactly the upper-bound case described above.
