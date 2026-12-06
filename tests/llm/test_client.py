@@ -7,7 +7,7 @@ import ollama
 import pytest
 from pydantic import ValidationError
 
-from dq_copilot.llm.client import LlmError, OllamaClient
+from dq_copilot.llm.client import LlmError, OllamaClient, ToolCall
 from dq_copilot.settings import Settings
 
 
@@ -56,6 +56,7 @@ def test_chat_returns_text_tokens_and_latency() -> None:
             "model": "gemma4:12b",
             "messages": [{"role": "user", "content": "hi"}],
             "format": None,
+            "tools": None,
             "think": False,
             "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 4096},
         }
@@ -65,6 +66,25 @@ def test_chat_returns_text_tokens_and_latency() -> None:
     assert response.thinking == "Let me look"
     assert (response.prompt_tokens, response.output_tokens) == (12, 3)
     assert response.latency_s >= 0
+    assert response.tool_calls == []
+
+
+def test_chat_sends_tools_and_returns_tool_calls() -> None:
+    tool = {"type": "function", "function": {"name": "sample_rows"}}
+    reply = answer("")
+    reply.message.tool_calls = [
+        ollama.Message.ToolCall(
+            function=ollama.Message.ToolCall.Function(
+                name="sample_rows", arguments={"n": 3}
+            )
+        )
+    ]
+    fake = FakeOllama(reply)
+
+    response = OllamaClient(Settings(), client=fake).chat([], tools=[tool])
+
+    assert fake.calls[0]["tools"] == [tool]
+    assert response.tool_calls == [ToolCall(name="sample_rows", arguments={"n": 3})]
 
 
 def test_chat_sends_schema_and_generation_settings() -> None:
