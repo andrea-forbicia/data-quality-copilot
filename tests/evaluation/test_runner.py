@@ -16,8 +16,12 @@ from dq_copilot.evaluation.generate import (
     read_runs,
 )
 from dq_copilot.evaluation.inject import ERRORS_SCHEMA
+from dq_copilot.evaluation.metrics import FalseAlarms, Recall
 from dq_copilot.evaluation.score import (
     SCORES_FILE,
+    SUMMARY_FILE,
+    RunScore,
+    models_table,
     repetitions_table,
     score,
     summary_table,
@@ -219,3 +223,49 @@ def test_eval_datasets_follow_the_injection_config() -> None:
     assert [d.name for d in datasets] == ["penguins", "adult", "online_retail"]
     assert datasets[0].data == Path("eval/data/penguins/penguins.parquet")
     assert datasets[0].null_values == ["NA"]
+
+
+def fake_score(dataset: str, seed: int, injected: int, caught: int) -> RunScore:
+    return RunScore(
+        dataset=dataset,
+        model="good",
+        mode="propose_rules",
+        seed=seed,
+        prompt_id="propose_rules/v1",
+        rules=1,
+        rejected=0,
+        recall=Recall(injected=injected, caught=caught, by_column=[], duplicates=0),
+        false_alarms=FalseAlarms(rules=[]),
+    )
+
+
+def test_models_table_weighs_each_dataset_the_same() -> None:
+    scores = [
+        # A small dataset fully caught at seed 1, missed at seed 2 ...
+        fake_score("small", 1, injected=10, caught=10),
+        fake_score("small", 2, injected=10, caught=0),
+        # ... and a large one with the opposite outcome.
+        fake_score("large", 1, injected=1000, caught=0),
+        fake_score("large", 2, injected=1000, caught=1000),
+    ]
+
+    (row,) = models_table(scores).rows(named=True)
+
+    # Macro: (1 + 0) / 2 at both seeds. A micro average would give 10 / 1010
+    # at seed 1 and 1000 / 1010 at seed 2.
+    assert (row["seeds"], row["datasets"]) == (2, 2)
+    assert (row["recall_mean"], row["recall_std"]) == (0.5, 0.0)
+
+
+def test_score_writes_a_markdown_summary(dataset: EvalDataset, tmp_path: Path) -> None:
+    out = tmp_path / "results"
+    run_grid(dataset, out, {"good": FakeOllama()}, repeats=2)
+
+    score(out)
+
+    summary = (out / SUMMARY_FILE).read_text()
+    assert summary.startswith("# Evaluation results\n")
+    assert "- Temperature: 0.3; seeds: 1, 2\n" in summary
+    assert "## By model and mode" in summary
+    # Two Markdown tables, each with a header separator row.
+    assert summary.count("\n|---") == 2
