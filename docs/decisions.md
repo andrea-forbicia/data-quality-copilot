@@ -535,3 +535,24 @@ All three runs gave valid rules at the first answer attempt. So whether the mode
 - `llama3.1:8b` called no tool on either dataset.
 
 So the recordings cover the three ways the explore phase ends in practice: no tool, several turns, and the context budget. Rejected and skipped tool calls never occurred, so they stay covered by the hand-written fakes of `test_agent.py`. Changing one word of a tool description made exactly the 6 agent replays fail. The 18 recordings total about 590 KB.
+
+## D32 - Adult converted to Parquet by `make data`, described in the manifest (2026-12-06, before step 4.1)
+
+**Context:** the evaluation of phase 4 runs on all the datasets of D5 (step 4.3). UCI Adult could not be read yet. `adult.data` has no header row (the column names are only in the prose of `adult.names`), puts a space after every comma, and writes missing values as `?`. Read as it is, every column would be text: `" 77516"` is not a number.
+
+**Decision:**
+- **`make data` converts `adult.data` to `adult.parquet`,** as it already does for the Online Retail Excel file. The rest of the project reads only plain CSV, Parquet and DuckDB.
+- **The manifest describes the file.** An optional `[adult.csv]` table in `data/sources.toml` gives the file, the 15 column names (those of `adult.names`, with `income` for the class) and `?` as the null marker. `datasets.py` has a generic `convert_csv` and no Adult-specific code.
+- **Reading in two passes:** every value is read as text and stripped, then the stripped table is read again with Polars' type inference on every row (as for Excel, D7) and `?` as null. Rows of nulls only (the trailing blank line) are dropped.
+- **Only `adult.data` (32,561 rows),** not `adult.test` (16,281). The test file starts with a junk line (`|1x3 Cross validator`) and writes the class as `<=50K.` with a final dot, so the two files are not one table. The train/test split matters for a classifier, not for data quality rules, and 32,561 rows is already between Penguins (344) and Online Retail (541,909). D5 counted 48,842 rows, both files together.
+
+**Rationale:**
+- Converting once at download time keeps a single reader (`read_dataset`) and a single code path for profiling, rules and tools; the file's quirks are handled in one place.
+- Column names and the null marker are data about the source, so they belong next to its URL and checksum, not in the code.
+- Stripping before inferring lets Polars choose the types, so the numeric columns come out as `Int64` without a hand-written schema.
+
+**Rejected:**
+- Options on `read_dataset` (`--no-header`, `--columns`, a separator of two characters): every user of the CLI and of the evaluation would have to repeat them, and Polars accepts only a one-byte separator.
+- Evaluating only Penguins and Online Retail: fewer categorical columns to test `allowed_values`, and step 4.3 asks for all the datasets.
+
+**Checked on the converted file:** 32,561 rows and 15 columns; 6 integer columns (`Int64`) and 9 text columns; 1,836 nulls in `workclass`, 1,843 in `occupation` and 583 in `native-country`, the same counts as the `?` in the source.

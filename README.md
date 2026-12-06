@@ -37,7 +37,7 @@ The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment va
 
 ## Data
 
-`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files to Parquet.
+`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files and the headerless Adult CSV to Parquet.
 
 To see the compact profile the LLM reads for a dataset:
 

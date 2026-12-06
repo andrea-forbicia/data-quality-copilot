@@ -15,9 +15,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 3.5 (phase 3 done)
+- **Last completed step:** 3.5 (phase 3 done); Adult converted to Parquet for phase 4 (D32)
 - **Next step:** 4.1
-- **Open notes:** UCI Adult (`adult.data`) has no header row, uses `, ` separators and `?` for missing values, so `read_dataset` cannot read it yet; decide how to handle it before using it.
+- **Open notes:** none.
 
 ## How to work with me
 
@@ -104,7 +104,7 @@ Add a new type only after discussing it with me.
 `Makefile` targets (run `make` alone to list them):
 
 - `make setup`: `uv sync` and install the pre-commit hooks
-- `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files to Parquet
+- `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files and the headerless Adult CSV to Parquet
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads
 - `uv run python -m dq_copilot.report DATASET RULES [--null-values NA] [--format markdown|json] [--out PATH] [--explain]`: run a rule file and write the violations report; `--explain` adds the LLM's explanation of every failed rule (real Ollama call)
 - `make lint`: ruff and black in check mode
@@ -125,7 +125,7 @@ src/dq_copilot/
   api/         FastAPI
   settings.py  runtime settings from DQ_ environment variables and .env
   logical_types.py  logical types shared by profile, LLM view and type rule
-  datasets.py  download and verify the public datasets, convert Excel to Parquet
+  datasets.py  download and verify the public datasets, convert Excel and headerless CSV to Parquet
 data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)
