@@ -760,14 +760,15 @@
   },
   "records": [
     {
-      "timestamp": "2026-12-06T11:37:44.684476Z",
-      "run_id": "a9f7b1d0055d4484aaf8cd55ff187e48",
+      "timestamp": "2026-12-06T13:13:18.212572Z",
+      "run_id": "7c2e555618b44a3d80536e1331053a81",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "explore",
       "model": "llama3.1:8b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -784,25 +785,26 @@
           "content": "Propose data quality rules for the dataset with this profile:\n\n{\"rows\":541909,\"columns\":[{\"name\":\"InvoiceNo\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":25900,\"top_values\":[{\"value\":\"573585\",\"count\":1114},{\"value\":\"581219\",\"count\":749},{\"value\":\"581492\",\"count\":731},{\"value\":\"580729\",\"count\":721},{\"value\":\"558475\",\"count\":705}],\"examples\":[\"536365\",\"536366\",\"536367\"]},{\"name\":\"StockCode\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":4070,\"top_values\":[{\"value\":\"85123A\",\"count\":2313},{\"value\":\"22423\",\"count\":2203},{\"value\":\"85099B\",\"count\":2159},{\"value\":\"47566\",\"count\":1727},{\"value\":\"20725\",\"count\":1639}],\"examples\":[\"85123A\",\"71053\",\"84406B\"]},{\"name\":\"Description\",\"type\":\"string\",\"null_pct\":0.27,\"distinct\":4223,\"top_values\":[{\"value\":\"WHITE HANGING HEART T-LIGHT HOLDER\",\"count\":2369},{\"value\":\"REGENCY CAKESTAND 3 TIER\",\"count\":2200},{\"value\":\"JUMBO BAG RED RETROSPOT\",\"count\":2159},{\"value\":\"PARTY BUNTING\",\"count\":1727},{\"value\":\"LUNCH BAG RED RETROSPOT\",\"count\":1638}],\"examples\":[\"WHITE HANGING HEART T-LIGHT HOLDER\",\"WHITE METAL LANTERN\",\"CREAM CUPID HEARTS COAT HANGER\"]},{\"name\":\"Quantity\",\"type\":\"integer\",\"null_pct\":0.0,\"distinct\":722,\"min\":-80995,\"max\":80995,\"top_values\":[{\"value\":1,\"count\":148227},{\"value\":2,\"count\":81829},{\"value\":12,\"count\":61063},{\"value\":6,\"count\":40868},{\"value\":4,\"count\":38484}],\"examples\":[6,8,2]},{\"name\":\"InvoiceDate\",\"type\":\"datetime\",\"null_pct\":0.0,\"distinct\":23260,\"min\":\"2010-12-01T08:26:00\",\"max\":\"2011-12-09T12:50:00\",\"top_values\":[{\"value\":\"2011-10-31T14:41:00\",\"count\":1114},{\"value\":\"2011-12-08T09:28:00\",\"count\":749},{\"value\":\"2011-12-09T10:03:00\",\"count\":731},{\"value\":\"2011-12-05T17:24:00\",\"count\":721},{\"value\":\"2011-06-29T15:58:00\",\"count\":705}],\"examples\":[\"2010-12-01T08:26:00\",\"2010-12-01T08:28:00\",\"2010-12-01T08:34:00\"]},{\"name\":\"UnitPrice\",\"type\":\"float\",\"null_pct\":0.0,\"distinct\":1630,\"min\":-11062.06,\"max\":38970.0,\"top_values\":[{\"value\":1.25,\"count\":50496},{\"value\":1.65,\"count\":38181},{\"value\":0.85,\"count\":28497},{\"value\":2.95,\"count\":27768},{\"value\":0.42,\"count\":24533}],\"examples\":[2.55,3.39,2.75]},{\"name\":\"CustomerID\",\"type\":\"integer\",\"null_pct\":24.93,\"distinct\":4372,\"min\":12346,\"max\":18287,\"top_values\":[{\"value\":17841,\"count\":7983},{\"value\":14911,\"count\":5903},{\"value\":14096,\"count\":5128},{\"value\":12748,\"count\":4642},{\"value\":14606,\"count\":2782}],\"examples\":[17850,13047,12583]},{\"name\":\"Country\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":38,\"top_values\":[{\"value\":\"United Kingdom\",\"count\":495478},{\"value\":\"Germany\",\"count\":9495},{\"value\":\"France\",\"count\":8557},{\"value\":\"EIRE\",\"count\":8196},{\"value\":\"Spain\",\"count\":2533}],\"examples\":[\"United Kingdom\",\"France\",\"Australia\"]}]}\n"
         }
       ],
-      "response": "I will call the `profile_column` tool to get more information about the \"InvoiceNo\" column. \n\n{\"name\": \"profile_column\", \"parameters\": {\"column\": \"InvoiceNo\"}}",
+      "response": "To propose data quality rules for the dataset, I will call the `test_rule` function to test the `not_null` rule on the \"CustomerID\" column, as it has a high null percentage of 24.93%. \n\n{\"name\": \"test_rule\", \"parameters\": {\"rule\": \"not_null\", \"column\": \"CustomerID\"}}",
       "thinking": null,
       "tool_calls": [],
       "tool_results": [],
       "prompt_tokens": 2869,
-      "output_tokens": 40,
-      "latency_s": 1.5478009159996873,
+      "output_tokens": 73,
+      "latency_s": 2.304371363001337,
       "outcome": "valid",
       "errors": []
     },
     {
-      "timestamp": "2026-12-06T11:37:48.154671Z",
-      "run_id": "a9f7b1d0055d4484aaf8cd55ff187e48",
+      "timestamp": "2026-12-06T13:13:22.689064Z",
+      "run_id": "7c2e555618b44a3d80536e1331053a81",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "answer",
       "model": "llama3.1:8b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -820,20 +822,20 @@
         },
         {
           "role": "assistant",
-          "content": "I will call the `profile_column` tool to get more information about the \"InvoiceNo\" column. \n\n{\"name\": \"profile_column\", \"parameters\": {\"column\": \"InvoiceNo\"}}"
+          "content": "To propose data quality rules for the dataset, I will call the `test_rule` function to test the `not_null` rule on the \"CustomerID\" column, as it has a high null percentage of 24.93%. \n\n{\"name\": \"test_rule\", \"parameters\": {\"rule\": \"not_null\", \"column\": \"CustomerID\"}}"
         },
         {
           "role": "user",
           "content": "Stop calling tools. Answer now with the final list of rules for this dataset, in the JSON format described above.\n"
         }
       ],
-      "response": "{\n  \"rules\": [\n    {\"rule\": \"not_null\", \"column\": \"CustomerID\"},\n    {\"rule\": \"range\", \"column\": \"Quantity\", \"min\": 1},\n    {\"rule\": \"range\", \"column\": \"UnitPrice\", \"min\": 0},\n    {\"rule\": \"type\", \"column\": \"InvoiceDate\", \"expected\": \"datetime\"},\n    {\"rule\": \"type\", \"column\": \"CustomerID\", \"expected\": \"integer\"},\n    {\"rule\": \"type\", \"column\": \"UnitPrice\", \"expected\": \"float\"}\n  ]\n}",
+      "response": "{\n  \"rules\": [\n    {\"rule\": \"not_null\", \"column\": \"CustomerID\", \"max_null_pct\": 25},\n    {\"rule\": \"type\", \"column\": \"InvoiceNo\", \"expected\": \"string\"},\n    {\"rule\": \"type\", \"column\": \"StockCode\", \"expected\": \"string\"},\n    {\"rule\": \"type\", \"column\": \"Description\", \"expected\": \"string\"},\n    {\"rule\": \"type\", \"column\": \"Quantity\", \"expected\": \"integer\"},\n    {\"rule\": \"type\", \"column\": \"InvoiceDate\", \"expected\": \"datetime\"},\n    {\"rule\": \"type\", \"column\": \"UnitPrice\", \"expected\": \"float\"},\n    {\"rule\": \"type\", \"column\": \"CustomerID\", \"expected\": \"integer\"},\n    {\"rule\": \"type\", \"column\": \"Country\", \"expected\": \"string\"}\n  ]\n}",
       "thinking": null,
       "tool_calls": [],
       "tool_results": [],
-      "prompt_tokens": 2402,
-      "output_tokens": 124,
-      "latency_s": 3.468715207999594,
+      "prompt_tokens": 2435,
+      "output_tokens": 190,
+      "latency_s": 4.474974164000741,
       "outcome": "valid",
       "errors": []
     }

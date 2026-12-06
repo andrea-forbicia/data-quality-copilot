@@ -723,14 +723,15 @@
   },
   "records": [
     {
-      "timestamp": "2026-12-06T11:36:43.085240Z",
-      "run_id": "92ed196d30bd40ae86c3462b69b5664a",
+      "timestamp": "2026-12-06T13:11:15.851749Z",
+      "run_id": "ab377937800b4bbea705e9d8d888fdb3",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "explore",
       "model": "gemma4:12b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -753,19 +754,20 @@
       "tool_results": [],
       "prompt_tokens": 2867,
       "output_tokens": 610,
-      "latency_s": 13.890166658999988,
+      "latency_s": 8.194698184001027,
       "outcome": "valid",
       "errors": []
     },
     {
-      "timestamp": "2026-12-06T11:36:51.268293Z",
-      "run_id": "92ed196d30bd40ae86c3462b69b5664a",
+      "timestamp": "2026-12-06T13:11:24.057103Z",
+      "run_id": "ab377937800b4bbea705e9d8d888fdb3",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "answer",
       "model": "gemma4:12b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -796,7 +798,7 @@
       "tool_results": [],
       "prompt_tokens": 2954,
       "output_tokens": 605,
-      "latency_s": 8.181316743000025,
+      "latency_s": 8.20377220499904,
       "outcome": "valid",
       "errors": []
     }
