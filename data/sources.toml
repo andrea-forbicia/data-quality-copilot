@@ -1,6 +1,7 @@
 # Public datasets used for development and evaluation (see docs/decisions.md, D5 and D6).
 # Download with `make data`; files land in data/raw/<name>/ (git-ignored).
 # Each file is checked against its SHA-256 so everyone works on identical data.
+# An optional [<name>.csv] table converts a headerless CSV to Parquet.
 
 [online_retail]
 url = "https://archive.ics.uci.edu/static/public/352/online+retail.zip"
@@ -15,6 +16,18 @@ filename = "adult.zip"
 sha256 = "7537312dd56c2b98035880805ce99e68183a30ee468aa5329d6df0fbb3cc21bb"
 license = "CC BY 4.0"
 homepage = "https://archive.ics.uci.edu/dataset/2/adult"
+
+# adult.data has no header row, ", " between values and "?" for missing values:
+# `make data` converts it to adult.parquet with these column names (from
+# adult.names; the last one is the class) and "?" as null (D32).
+[adult.csv]
+file = "adult.data"
+columns = [
+    "age", "workclass", "fnlwgt", "education", "education-num",
+    "marital-status", "occupation", "relationship", "race", "sex",
+    "capital-gain", "capital-loss", "hours-per-week", "native-country", "income",
+]
+null_values = ["?"]
 
 [penguins]
 # Pinned to a commit so the file (and its checksum) cannot change under us.

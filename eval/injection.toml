@@ -1,0 +1,113 @@
+# Known errors injected into the public datasets for the evaluation (D33).
+# `make inject` reads each source from data/raw/ (run `make data` first) and
+# writes eval/data/<name>/<name>.parquet with the errors, plus the list of every
+# injected cell (errors.parquet). eval/data/ is git-ignored: this file and the
+# seed are what make the injection reproducible.
+#
+# Each injection changes `fraction` of the rows (at least `min_cells`) in one
+# column. Only cells that are not null in the source are chosen, and a row gets
+# at most one injected error, so every error is attributable to one cell.
+#
+# Error types and the catalog rule that should catch them:
+# - null: the value becomes null (not_null)
+# - out_of_range: a value from `values`, outside the source's min and max (range)
+# - wrong_format: a value from `values`, absent from the source (regex)
+# - unexpected_category: a value from `values`, absent from the source
+#   (allowed_values)
+# - duplicate: copies of whole rows, appended at the end; no `column`. No catalog
+#   rule catches it (`unique` checks one column, and no column is unique), so it
+#   is reported apart from the recall.
+# `values` are used in turn, in order.
+
+seed = 42
+fraction = 0.01
+min_cells = 5
+
+[[datasets]]
+name = "penguins"
+source = "data/raw/penguins/penguins.csv"
+null_values = ["NA"]
+
+[[datasets.injections]]
+column = "species"
+error = "null"
+
+[[datasets.injections]]
+column = "body_mass_g"
+error = "out_of_range"
+values = [0, -4200, 42000]
+
+[[datasets.injections]]
+column = "flipper_length_mm"
+error = "out_of_range"
+values = [-190, 2100]
+
+[[datasets.injections]]
+column = "island"
+error = "unexpected_category"
+values = ["Atlantis", "biscoe", "Torgersen Island"]
+
+[[datasets.injections]]
+column = "sex"
+error = "unexpected_category"
+values = ["M", "unknown"]
+
+[[datasets.injections]]
+error = "duplicate"
+
+[[datasets]]
+name = "adult"
+source = "data/raw/adult/adult.parquet"
+
+[[datasets.injections]]
+column = "education"
+error = "null"
+
+[[datasets.injections]]
+column = "age"
+error = "out_of_range"
+values = [-5, 0, 150, 999]
+
+[[datasets.injections]]
+column = "hours-per-week"
+error = "out_of_range"
+values = [-40, 200, 400]
+
+[[datasets.injections]]
+column = "workclass"
+error = "unexpected_category"
+values = ["Freelance", "private", "N/A"]
+
+[[datasets.injections]]
+column = "sex"
+error = "unexpected_category"
+values = ["F", "M", "female"]
+
+[[datasets.injections]]
+error = "duplicate"
+
+[[datasets]]
+name = "online_retail"
+source = "data/raw/online_retail/Online Retail.parquet"
+
+[[datasets.injections]]
+column = "StockCode"
+error = "null"
+
+[[datasets.injections]]
+column = "CustomerID"
+error = "out_of_range"
+values = [0, -1, 99999]
+
+[[datasets.injections]]
+column = "InvoiceNo"
+error = "wrong_format"
+values = ["INV-536365", "53636", "5363650"]
+
+[[datasets.injections]]
+column = "Country"
+error = "unexpected_category"
+values = ["Narnia", "UK", "united kingdom"]
+
+[[datasets.injections]]
+error = "duplicate"

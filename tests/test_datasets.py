@@ -10,7 +10,9 @@ import pytest
 from dq_copilot import datasets
 from dq_copilot.datasets import (
     ChecksumError,
+    CsvConversion,
     Source,
+    convert_csv,
     convert_excel,
     fetch,
     load_manifest,
@@ -84,6 +86,52 @@ def test_manifest_entries_are_complete() -> None:
     for s in sources:
         assert s.url.startswith("https://")
         assert len(s.sha256) == 64
+
+
+def test_manifest_describes_the_adult_csv() -> None:
+    adult = next(s for s in load_manifest(MANIFEST) if s.name == "adult")
+
+    assert adult.csv is not None
+    assert adult.csv.file == "adult.data"
+    assert len(adult.csv.columns) == 15
+    assert adult.csv.columns[-1] == "income"
+    assert adult.csv.null_values == ["?"]
+
+
+# Three lines in the format of adult.data, with its trailing blank line.
+ADULT_LIKE = (
+    "39, State-gov, 77516, >50K\n50, ?, 83311, <=50K\n38, Private, ?, <=50K\n\n"
+)
+CONVERSION = CsvConversion(
+    file="sample.data",
+    columns=["age", "workclass", "fnlwgt", "income"],
+    null_values=["?"],
+)
+
+
+def test_convert_csv_strips_values_and_infers_types(tmp_path: Path) -> None:
+    (tmp_path / "sample.data").write_text(ADULT_LIKE)
+
+    parquet = convert_csv(tmp_path, CONVERSION)
+
+    df = pl.read_parquet(parquet)
+    assert parquet == tmp_path / "sample.parquet"
+    assert df.columns == ["age", "workclass", "fnlwgt", "income"]
+    assert df.schema["age"] == pl.Int64
+    assert df.schema["fnlwgt"] == pl.Int64  # " 77516" is a number once stripped
+    assert df["workclass"].to_list() == ["State-gov", None, "Private"]
+    assert df["fnlwgt"].to_list() == [77516, 83311, None]
+    assert df["income"].to_list() == [">50K", "<=50K", "<=50K"]  # no blank row
+
+
+def test_convert_csv_keeps_an_existing_parquet(tmp_path: Path) -> None:
+    (tmp_path / "sample.data").write_text(ADULT_LIKE)
+    parquet = convert_csv(tmp_path, CONVERSION)
+    written = parquet.stat().st_mtime_ns
+    (tmp_path / "sample.data").write_text("not read again\n")
+
+    assert convert_csv(tmp_path, CONVERSION) == parquet
+    assert parquet.stat().st_mtime_ns == written
 
 
 def test_convert_excel_writes_parquet_once(
