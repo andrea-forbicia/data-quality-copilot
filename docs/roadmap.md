@@ -53,7 +53,7 @@ Result: the LLM decides on its own which information to investigate before propo
   - [x] 3.1.1 `profile_column`: detailed statistics for one column.
   - [x] 3.1.2 `sample_rows`: a few sample rows, with a limit.
   - [x] 3.1.3 `test_rule`: tries a rule and returns how many rows violate it.
-- [ ] 3.2 Agent loop: the LLM calls tools, receives the results, decides whether to continue or propose the final rules.
+- [x] 3.2 Agent loop: the LLM calls tools, receives the results, decides whether to continue or propose the final rules.
 - [ ] 3.3 Safety limits: maximum number of steps, validated tool arguments, no access outside the dataset.
 - [ ] 3.4 Log every tool call.
 - [ ] 3.5 Tests of the loop with recorded responses.
