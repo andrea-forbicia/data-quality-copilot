@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 4.1
-- **Next step:** 4.2
+- **Last completed step:** 4.2
+- **Next step:** 4.3
 - **Open notes:** none.
 
 ## How to work with me
