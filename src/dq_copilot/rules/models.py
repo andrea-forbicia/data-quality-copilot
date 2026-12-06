@@ -116,6 +116,21 @@ def _check_min_max(rule: "RangeRule | RowCountRule") -> None:
             raise ValueError("min must not be greater than max")
 
 
+def check_column_in_context(column: str, info: ValidationInfo) -> str:
+    """Reject a column missing from the dataset, if the context lists its columns.
+
+    Shared by the rules and the arguments of the LLM tools, so an invented column
+    gets the same message the model can act on.
+    """
+    columns = (info.context or {}).get(COLUMNS_CONTEXT)
+    if columns is not None and column not in columns:
+        names = ", ".join(repr(name) for name in columns)
+        raise ValueError(
+            f"column {column!r} is not in the dataset; its columns are {names}"
+        )
+    return column
+
+
 class BaseRule(BaseModel):
     """Settings shared by every rule.
 
@@ -138,13 +153,7 @@ class ColumnRule(BaseRule):
     @field_validator("column")
     @classmethod
     def check_column_exists(cls, column: str, info: ValidationInfo) -> str:
-        columns = (info.context or {}).get(COLUMNS_CONTEXT)
-        if columns is not None and column not in columns:
-            names = ", ".join(repr(name) for name in columns)
-            raise ValueError(
-                f"column {column!r} is not in the dataset; its columns are {names}"
-            )
-        return column
+        return check_column_in_context(column, info)
 
 
 class NotNullRule(ColumnRule):

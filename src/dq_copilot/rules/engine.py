@@ -151,7 +151,7 @@ def _violation_expr(rule: Rule, kind: LogicalType | None) -> pl.Expr:
     raise TypeError(f"not a row-level rule: {rule.rule}")
 
 
-def _row_index_name(df: pl.DataFrame) -> str:
+def row_index_name(df: pl.DataFrame) -> str:
     name = "_row"
     while name in df.columns:
         name = "_" + name
@@ -163,7 +163,7 @@ def _check_rows(
 ) -> RuleResult:
     # Nulls in a comparison give null, which means "no violation" here.
     violates = _violation_expr(rule, kind).fill_null(False)
-    index = _row_index_name(df)
+    index = row_index_name(df)
     violating = df.with_row_index(index).filter(violates)
     count = violating.height
 
