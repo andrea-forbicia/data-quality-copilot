@@ -158,13 +158,34 @@ def row_index_name(df: pl.DataFrame) -> str:
     return name
 
 
+def _violating(
+    df: pl.DataFrame, rule: Rule, kind: LogicalType | None, index: str
+) -> pl.DataFrame:
+    """The rows that break a row-level rule, with their position in ``index``."""
+    # Nulls in a comparison give null, which means "no violation" here.
+    violates = _violation_expr(rule, kind).fill_null(False)
+    return df.with_row_index(index).filter(violates)
+
+
+def violating_positions(df: pl.DataFrame, rule: Rule) -> pl.Series:
+    """Positions (from 0) of every row that breaks a row-level rule.
+
+    The evaluation needs all of them, where a report needs only a few examples.
+    Call it only for a rule that ``run_rule`` ran without error and that has
+    ``violating_rows``: it raises ``RuleNotApplicable`` for a rule that does not
+    fit the dataset, and ``TypeError`` for ``type`` and ``row_count``.
+    """
+    if isinstance(rule, RowCountRule | TypeRule):
+        raise TypeError(f"not a row-level rule: {rule.rule}")
+    index = row_index_name(df)
+    return _violating(df, rule, _column_type(df, rule.column), index)[index]
+
+
 def _check_rows(
     df: pl.DataFrame, rule: Rule, kind: LogicalType | None, n_examples: int
 ) -> RuleResult:
-    # Nulls in a comparison give null, which means "no violation" here.
-    violates = _violation_expr(rule, kind).fill_null(False)
     index = row_index_name(df)
-    violating = df.with_row_index(index).filter(violates)
+    violating = _violating(df, rule, kind, index)
     count = violating.height
 
     message = None

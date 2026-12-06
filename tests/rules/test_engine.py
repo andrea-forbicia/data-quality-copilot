@@ -6,7 +6,13 @@ from decimal import Decimal
 import polars as pl
 import pytest
 
-from dq_copilot.rules.engine import Outcome, RuleResult, run_rule, run_rules
+from dq_copilot.rules.engine import (
+    Outcome,
+    RuleResult,
+    run_rule,
+    run_rules,
+    violating_positions,
+)
 from dq_copilot.rules.models import Rule, RuleSet
 
 ORDERS = pl.DataFrame(
@@ -330,3 +336,17 @@ def test_empty_dataframe() -> None:
     assert check(df, rule="not_null", column="a").outcome is Outcome.PASSED
     assert check(df, rule="unique", column="a").violating_rows == 0
     assert check(df, rule="row_count", min=1).message == "0 rows"
+
+
+# violating_positions
+
+
+def test_violating_positions_lists_every_row() -> None:
+    positions = violating_positions(ORDERS, rule(rule="range", column="qty", min=0))
+
+    assert positions.to_list() == [1]
+
+
+def test_violating_positions_rejects_whole_column_rules() -> None:
+    with pytest.raises(TypeError):
+        violating_positions(ORDERS, rule(rule="row_count", min=1))
