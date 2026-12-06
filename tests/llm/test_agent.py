@@ -6,10 +6,18 @@ from pathlib import Path
 import ollama
 import polars as pl
 import pytest
+from pydantic import ValidationError
 
-from dq_copilot.llm.agent import AgentProposal, propose_rules_with_tools
+from dq_copilot.llm.agent import (
+    AgentProposal,
+    ExploreEnd,
+    ExploreLimits,
+    estimate_next_prompt_tokens,
+    message_chars,
+    propose_rules_with_tools,
+)
 from dq_copilot.llm.call_log import CallLog, CallOutcome, CallPhase, read_call_log
-from dq_copilot.llm.client import LlmError, OllamaClient, ToolCall
+from dq_copilot.llm.client import LlmError, LlmResponse, OllamaClient, ToolCall
 from dq_copilot.llm.prompts import load_prompt
 from dq_copilot.llm.propose import rule_set_schema
 from dq_copilot.llm.tools import tool_definitions
@@ -73,12 +81,23 @@ class FakeOllama:
         )
 
 
-def run(*answers: Answer, max_steps: int = 6) -> tuple[AgentProposal, FakeOllama]:
+def run(
+    *answers: Answer,
+    max_steps: int = 6,
+    max_calls_per_step: int = 8,
+    max_context_tokens: int = 6000,
+) -> tuple[AgentProposal, FakeOllama]:
+    # The fake reports 2000 prompt tokens and 40 output tokens for every call.
     fake = FakeOllama(*answers)
     client = OllamaClient(Settings(), client=fake)
     prompt = load_prompt(PROMPTS_DIR, "propose_rules_agent", "v1")
+    limits = ExploreLimits(
+        max_steps=max_steps,
+        max_calls_per_step=max_calls_per_step,
+        max_context_tokens=max_context_tokens,
+    )
     proposal = propose_rules_with_tools(
-        client, prompt, ORDERS, max_steps, 3, CallLog(LOG_PATH)
+        client, prompt, ORDERS, limits, 3, CallLog(LOG_PATH)
     )
     return proposal, fake
 
@@ -90,7 +109,7 @@ def test_explores_then_answers_with_structured_output() -> None:
         UniqueRule(rule="unique", column="id"),
         RangeRule(rule="range", column="qty", min=1),
     ]
-    assert proposal.finished_exploring
+    assert proposal.exploration_end is ExploreEnd.FINISHED
     assert proposal.prompt_id == "propose_rules_agent/v1"
     assert [len(step.results) for step in proposal.exploration] == [2, 0]
     # Explore calls get the tools and no format; the answer call the opposite.
@@ -142,7 +161,7 @@ def test_invalid_tool_call_is_sent_back_as_an_error() -> None:
 def test_max_steps_stops_the_exploration() -> None:
     proposal, fake = run([PROFILE_QTY], [PROFILE_QTY], VALID, max_steps=2)
 
-    assert not proposal.finished_exploring
+    assert proposal.exploration_end is ExploreEnd.MAX_STEPS
     assert len(proposal.exploration) == 2
     assert len(fake.calls) == 3
     # The last explore results are still in the conversation of the answer.
@@ -181,6 +200,99 @@ def test_llm_error_while_exploring_is_logged_and_raised() -> None:
     ]
 
 
-def test_max_steps_must_be_positive() -> None:
-    with pytest.raises(ValueError, match="max_steps must be at least 1"):
-        run(VALID, max_steps=0)
+def test_extra_tool_calls_in_one_turn_get_an_error() -> None:
+    proposal, fake = run(
+        [PROFILE_QTY, TEST_QTY, PROFILE_QTY], "Done.", VALID, max_calls_per_step=2
+    )
+
+    results = proposal.exploration[0].results
+    assert [r.error for r in results] == [False, False, True]
+    assert results[2].content.startswith(
+        "error: limit of 2 tool calls per turn reached"
+    )
+    # Every call still gets an answer, in order.
+    tool_messages = fake.calls[1]["messages"][-3:]
+    assert [m["content"] for m in tool_messages] == [r.content for r in results]
+    records = read_call_log(LOG_PATH)
+    assert records[0].outcome is CallOutcome.INVALID
+
+
+def test_context_budget_stops_the_exploration() -> None:
+    # 2000 + 40 tokens used by the first call: over a budget of 2000.
+    proposal, fake = run([PROFILE_QTY], VALID, max_context_tokens=2000)
+
+    assert proposal.exploration_end is ExploreEnd.CONTEXT_BUDGET
+    assert len(proposal.exploration) == 1
+    assert len(fake.calls) == 2
+    # The results of the last step still reach the answer phase.
+    assert fake.calls[1]["messages"][-2]["role"] == "tool"
+
+
+def test_tool_results_are_counted_before_the_next_call() -> None:
+    # The first call used 2000 + 40 tokens, under the budget of 2100; with the
+    # two tool results the next prompt is estimated at about 2180, over it.
+    proposal, fake = run([PROFILE_QTY, TEST_QTY], VALID, max_context_tokens=2100)
+
+    assert proposal.exploration_end is ExploreEnd.CONTEXT_BUDGET
+    assert len(fake.calls) == 2  # no second explore call: straight to the answer
+    assert fake.calls[1]["format"] == rule_set_schema()
+
+
+def response(prompt_tokens: int | None, output_tokens: int = 10) -> LlmResponse:
+    return LlmResponse(
+        model="m",
+        content="",
+        prompt_tokens=prompt_tokens,
+        output_tokens=output_tokens,
+        latency_s=1.0,
+    )
+
+
+def test_estimate_scales_the_measured_tokens_per_character() -> None:
+    sent = [{"role": "user", "content": "x" * 1000}]
+    grown = [*sent, {"role": "tool", "tool_name": "t", "content": "y" * 1000}]
+    ratio = message_chars(grown) / message_chars(sent)  # a little over 2
+
+    estimate = estimate_next_prompt_tokens(response(300), sent, grown)
+
+    assert estimate == round(300 * ratio)
+
+
+def test_estimate_is_never_below_the_measured_tokens() -> None:
+    sent = [{"role": "user", "content": "x" * 1000}]
+
+    # Nothing added, but the answer itself took 50 tokens.
+    assert estimate_next_prompt_tokens(response(300, 50), sent, sent) == 350
+
+
+def test_estimate_without_token_counts_is_zero() -> None:
+    sent = [{"role": "user", "content": "x"}]
+
+    assert estimate_next_prompt_tokens(response(None), sent, sent) == 0
+
+
+def test_finishing_wins_over_the_context_budget() -> None:
+    proposal, _ = run("Done.", VALID, max_context_tokens=2000)
+
+    assert proposal.exploration_end is ExploreEnd.FINISHED
+
+
+def test_limits_from_settings() -> None:
+    settings = Settings(
+        max_tool_steps=4,
+        max_tool_calls_per_step=3,
+        num_ctx=8192,
+        explore_context_pct=60,
+    )
+
+    assert ExploreLimits.from_settings(settings) == ExploreLimits(
+        max_steps=4, max_calls_per_step=3, max_context_tokens=4915
+    )
+
+
+@pytest.mark.parametrize("field", ["max_steps", "max_calls_per_step"])
+def test_limits_must_be_positive(field: str) -> None:
+    values = {"max_steps": 1, "max_calls_per_step": 1, "max_context_tokens": 1}
+
+    with pytest.raises(ValidationError, match=field):
+        ExploreLimits(**{**values, field: 0})

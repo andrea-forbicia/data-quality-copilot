@@ -234,3 +234,35 @@ def test_test_rule_rejects_invalid_rules(
 ) -> None:
     with pytest.raises(ToolError, match=message):
         tools.call(TEST_RULE, arguments)
+
+
+# --- Nothing outside the dataset ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "message"),
+    [
+        # A file path, as an extra argument or in place of a column.
+        (PROFILE_COLUMN, {"column": "qty", "path": "/etc/passwd"}, "Extra inputs"),
+        (PROFILE_COLUMN, {"column": "../../etc/passwd"}, "is not in the dataset"),
+        # SQL or code where a column name goes.
+        (PROFILE_COLUMN, {"column": "qty; DROP TABLE orders"}, "is not in the"),
+        (TEST_RULE, {"rule": "unique", "column": "__import__('os')"}, "is not in"),
+        # Tools and rule types outside the catalog.
+        ("run_sql", {"query": "SELECT * FROM orders"}, "unknown tool"),
+        ("read_file", {"path": "/etc/passwd"}, "unknown tool"),
+        (TEST_RULE, {"rule": "sql", "query": "SELECT 1"}, "expected tags"),
+        # Resource abuse: huge samples, huge patterns.
+        (SAMPLE_ROWS, {"n": 10**9}, "less than or equal to 20"),
+        (
+            TEST_RULE,
+            {"rule": "regex", "column": "invoice", "pattern": "a" * 501},
+            "500",
+        ),
+    ],
+)
+def test_tools_reach_nothing_outside_the_dataset(
+    tools: DatasetTools, name: str, arguments: dict, message: str
+) -> None:
+    with pytest.raises(ToolError, match=message):
+        tools.call(name, arguments)

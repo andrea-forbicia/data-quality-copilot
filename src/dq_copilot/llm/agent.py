@@ -4,8 +4,10 @@
    (``llm/tools.py``), with no structured output. While it answers with tool
    calls, each call is validated and run, and its result goes back as a ``tool``
    message; an invalid call goes back as an error the model can correct. The
-   phase ends when the model answers with text only, or after ``max_steps``
-   calls.
+   phase ends when the model answers with text only, or when a limit is reached
+   (``ExploreLimits``): the number of calls, or the share of the context window
+   the conversation uses. Only the first tool calls of one answer run; the extra
+   ones get an error the model can act on in its next call.
 2. **Answer.** The whole conversation, plus the prompt's ``final.md``, goes to
    the same path as ``propose_rules``: Ollama structured output with the
    ``RuleSet`` schema and no tools, rule-by-rule validation and retries.
@@ -15,10 +17,13 @@ whole answer and would leave no room for tool calls (see D28). Every call of
 both phases goes to the call log under one ``run_id``.
 """
 
+import json
 import logging
+from enum import StrEnum
+from typing import Self
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from dq_copilot.llm.call_log import CallLog, CallOutcome, CallPhase, LlmCallRecord
 from dq_copilot.llm.client import (
@@ -35,11 +40,41 @@ from dq_copilot.llm.tools import DatasetTools, ToolError, tool_definitions
 from dq_copilot.profiling.llm_view import to_llm_view
 from dq_copilot.profiling.profile import profile_dataframe
 from dq_copilot.rules.models import RuleSet
+from dq_copilot.settings import Settings
 
 logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "propose_rules_agent"
 TOOL_ERROR_PREFIX = "error: "
+
+
+class ExploreLimits(BaseModel):
+    """The budget of the explore phase: the model decides, within these limits."""
+
+    model_config = ConfigDict(frozen=True)
+
+    max_steps: int = Field(ge=1)
+    max_calls_per_step: int = Field(ge=1)
+    # Measured on the prompt and answer tokens Ollama reports after each call.
+    max_context_tokens: int = Field(ge=1)
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Self:
+        return cls(
+            max_steps=settings.max_tool_steps,
+            max_calls_per_step=settings.max_tool_calls_per_step,
+            max_context_tokens=int(
+                settings.num_ctx * settings.explore_context_pct / 100
+            ),
+        )
+
+
+class ExploreEnd(StrEnum):
+    """Why the explore phase ended."""
+
+    FINISHED = "finished"  # the model stopped calling tools
+    MAX_STEPS = "max_steps"  # the number of calls ran out
+    CONTEXT_BUDGET = "context_budget"  # the conversation grew too long
 
 
 class ToolResult(BaseModel):
@@ -68,15 +103,14 @@ class Exploration(BaseModel):
 
     messages: list[Message]
     steps: list[ExploreStep]
-    # True if the model stopped calling tools; False if max_steps stopped it.
-    finished: bool
+    end: ExploreEnd
 
 
 class AgentProposal(Proposal):
     """A proposal made after exploring the data, with the explore steps."""
 
     exploration: list[ExploreStep]
-    finished_exploring: bool
+    exploration_end: ExploreEnd
 
 
 def run_tool(tools: DatasetTools, call: ToolCall) -> ToolResult:
@@ -86,6 +120,28 @@ def run_tool(tools: DatasetTools, call: ToolCall) -> ToolResult:
     except ToolError as error:
         return ToolResult(call=call, content=f"{TOOL_ERROR_PREFIX}{error}", error=True)
     return ToolResult(call=call, content=content, error=False)
+
+
+def run_tools(
+    tools: DatasetTools, calls: list[ToolCall], max_calls: int
+) -> list[ToolResult]:
+    """Run the first ``max_calls`` calls; the others get an error, not a result.
+
+    Every call still gets one result, as the model expects, and the error says
+    it can be asked again in the next call.
+    """
+    skipped = (
+        f"{TOOL_ERROR_PREFIX}limit of {max_calls} tool calls per turn reached; "
+        "call this tool again in your next turn if you still need it"
+    )
+    return [
+        (
+            run_tool(tools, call)
+            if index < max_calls
+            else ToolResult(call=call, content=skipped, error=True)
+        )
+        for index, call in enumerate(calls)
+    ]
 
 
 def _assistant_message(response: LlmResponse) -> Message:
@@ -102,21 +158,49 @@ def _tool_message(result: ToolResult) -> Message:
     return {"role": "tool", "tool_name": result.call.name, "content": result.content}
 
 
+def message_chars(messages: list[Message]) -> int:
+    """Size of a conversation in characters, measured the same way every time."""
+    return len(json.dumps(messages, ensure_ascii=False))
+
+
+def estimate_next_prompt_tokens(
+    response: LlmResponse, sent: list[Message], messages: list[Message]
+) -> int:
+    """Estimate the prompt tokens of the next call, before making it.
+
+    ``response`` answered the conversation ``sent``; ``messages`` is that
+    conversation plus the answer and the tool results. The tokens per character
+    are measured on the last call (its ``prompt_tokens`` over the size of
+    ``sent``), so the estimate follows the tokenizer of the model in use. The
+    tool definitions and the chat template are counted in ``prompt_tokens`` but
+    not in the characters, so the ratio comes out a little high: the estimate
+    errs on the safe side. It is never below the tokens already measured.
+    Without token counts there is nothing to measure, and the result is 0.
+    """
+    if response.prompt_tokens is None:
+        return 0
+    measured = response.prompt_tokens + (response.output_tokens or 0)
+    tokens_per_char = response.prompt_tokens / max(message_chars(sent), 1)
+    return max(measured, round(message_chars(messages) * tokens_per_char))
+
+
 def explore(
     client: OllamaClient,
     prompt: Prompt,
     messages: list[Message],
     tools: DatasetTools,
-    max_steps: int,
+    limits: ExploreLimits,
     call_log: CallLog,
     run_id: str,
 ) -> Exploration:
-    """Let the model call tools until it stops or ``max_steps`` calls are made.
+    """Let the model call tools until it stops or a limit is reached.
 
-    Raises ``LlmError`` if a call fails; the failed call is still logged.
+    Before each call after the first, the size of the next prompt is estimated
+    (``estimate_next_prompt_tokens``), tool results included; if it reaches the
+    context budget, the phase ends without making the call. The budget stays
+    below ``num_ctx`` to leave room for the final request and answer. Raises
+    ``LlmError`` if a call fails; the failed call is still logged.
     """
-    if max_steps < 1:
-        raise ValueError("max_steps must be at least 1")
     definitions = tool_definitions()
     steps: list[ExploreStep] = []
 
@@ -134,7 +218,7 @@ def explore(
             model=client.model,
             options=client.generation_options,
             attempt=len(steps) + 1,
-            max_attempts=max_steps,
+            max_attempts=limits.max_steps,
             messages=messages,
             response=response.content if response else None,
             thinking=response.thinking if response else None,
@@ -146,7 +230,7 @@ def explore(
             errors=errors,
         )
 
-    while len(steps) < max_steps:
+    while len(steps) < limits.max_steps:
         try:
             response = client.chat(messages, tools=definitions)
         except LlmError as error:
@@ -154,7 +238,8 @@ def explore(
                 record(CallOutcome.ERROR, error.response, [str(error)], error.latency_s)
             )
             raise
-        results = [run_tool(tools, call) for call in response.tool_calls]
+        sent = messages
+        results = run_tools(tools, response.tool_calls, limits.max_calls_per_step)
         errors = [r.content.removeprefix(TOOL_ERROR_PREFIX) for r in results if r.error]
         outcome = CallOutcome.INVALID if errors else CallOutcome.VALID
         call_log.write(record(outcome, response, errors, response.latency_s))
@@ -171,7 +256,20 @@ def explore(
                 prompt.name,
                 len(steps),
             )
-            return Exploration(messages=messages, steps=steps, finished=True)
+            return Exploration(messages=messages, steps=steps, end=ExploreEnd.FINISHED)
+        estimate = estimate_next_prompt_tokens(response, sent, messages)
+        if estimate >= limits.max_context_tokens:
+            logger.warning(
+                "%s %s: next call would use about %d context tokens, over the "
+                "budget of %d: asking for the answer",
+                client.model,
+                prompt.name,
+                estimate,
+                limits.max_context_tokens,
+            )
+            return Exploration(
+                messages=messages, steps=steps, end=ExploreEnd.CONTEXT_BUDGET
+            )
         logger.info(
             "%s %s: step %d called %s",
             client.model,
@@ -184,16 +282,16 @@ def explore(
         "%s %s: still calling tools after %d calls, asking for the answer",
         client.model,
         prompt.name,
-        max_steps,
+        limits.max_steps,
     )
-    return Exploration(messages=messages, steps=steps, finished=False)
+    return Exploration(messages=messages, steps=steps, end=ExploreEnd.MAX_STEPS)
 
 
 def propose_rules_with_tools(
     client: OllamaClient,
     prompt: Prompt,
     df: pl.DataFrame,
-    max_steps: int,
+    limits: ExploreLimits,
     max_attempts: int,
     call_log: CallLog,
 ) -> AgentProposal:
@@ -204,9 +302,11 @@ def propose_rules_with_tools(
     """
     run_id = new_run_id()
     profile = to_llm_view(profile_dataframe(df))
-    messages = prompt.messages(profile=profile.to_json(), max_steps=str(max_steps))
+    messages = prompt.messages(
+        profile=profile.to_json(), max_steps=str(limits.max_steps)
+    )
     exploration = explore(
-        client, prompt, messages, DatasetTools(df), max_steps, call_log, run_id
+        client, prompt, messages, DatasetTools(df), limits, call_log, run_id
     )
     result = ask_with_retries(
         client,
@@ -224,5 +324,5 @@ def propose_rules_with_tools(
         attempts=result.attempts,
         rule_set=RuleSet(rules=result.value),
         exploration=exploration.steps,
-        finished_exploring=exploration.finished,
+        exploration_end=exploration.end,
     )

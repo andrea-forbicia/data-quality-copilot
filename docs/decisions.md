@@ -460,3 +460,29 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - `llama3.1:8b` wrote a tool call as text in its answer ("I will call the `profile_column` tool ..." followed by JSON), which Ollama did not parse as a tool call, so the loop ended after one call.
 
 All three runs gave valid rules at the first answer attempt. So whether the models use the tools at all is an open question for the evaluation in phase 4, and one turn can ask for many tools (a limit for step 3.3).
+
+## D29 - Safety limits of the explore phase: tool calls per turn, context budget estimated before each call (2026-12-06, step 3.3)
+
+**Context:** in the agent loop (D28) the model decides how many resources to use: how many calls, how many tools per call, how much context. Three limits of the roadmap were already in place: the number of explore calls (`DQ_MAX_TOOL_STEPS`, D28), validated tool arguments and no access outside the dataset (D27). Two risks came out of the smoke runs. `qwen3.5:9b` asked for 8 tools in one turn with nothing to stop it asking for 100. On Online Retail, the 8 results of one turn added about 3600 tokens, and the next prompt reached 7243 of the 8192 tokens of `num_ctx`. A bad or manipulated model (OWASP LLM06 Excessive Agency, LLM10 Unbounded Consumption) could exhaust either.
+
+**Decision:**
+- **Tool calls per turn** (`DQ_MAX_TOOL_CALLS_PER_STEP`, default 8): the first N calls of one answer run; each extra call gets the result `error: limit of N tool calls per turn reached; call this tool again in your next turn if you still need it`. Every call still gets exactly one result, in order, and the call log marks that explore call `invalid`.
+- **Context budget** (`DQ_EXPLORE_CONTEXT_PCT`, default 60% of `num_ctx`, so 4915 tokens), **estimated before each call**. After a call, the conversation grows by the model's answer and the tool results. The size of the next prompt is estimated as `characters of the new conversation × tokens per character`. The ratio is measured on the call just made: its `prompt_tokens` over the characters of the messages it was sent. The estimate is never below the tokens already measured (prompt plus answer). If it reaches the budget, the explore phase ends without making the call (`ExploreEnd.CONTEXT_BUDGET`) and the answer phase starts, with the results of the last turn still in the conversation.
+- The limits are one `ExploreLimits` model built from the settings, and the reason the phase ended is recorded (`finished`, `max_steps`, `context_budget`).
+- Tests show that the tools reach nothing outside the dataset: file paths as arguments or columns, SQL or code in place of a column, unknown tools (`run_sql`, `read_file`), rule types outside the catalog, huge samples and patterns are all `ToolError`s.
+
+**Rationale:**
+- Extra tool calls get an error instead of rejecting the whole turn: the valid work is kept and the model learns what was skipped, as with invalid rules in D23. Rejecting the turn would waste one call of the budget.
+- A measured, not a fixed, ratio: tokens per character depend on the tokenizer and on the content (JSON, numbers, text), so a constant like 4 characters per token would be wrong in different ways per model. The ratio includes the tool definitions and the chat template, which are counted in `prompt_tokens` but not in the characters, so it comes out a little high and the estimate errs on the safe side.
+- Checking before the call protects the next prompt, the thing at risk. A check on the tokens after the call (the first version of this step) missed exactly the case seen on Online Retail: the tool results of the last turn were not counted yet.
+
+**Rejected:**
+- Rejecting the whole turn when it has too many tool calls: it wastes a call and the valid tool calls.
+- A cap on the size of each tool result: it does not bound the total (many small results still fill the context), characters only approximate tokens, and the results are already compact (D27).
+- Lower fixed limits (4 calls per turn, 50% budget) with the check after the call: the weight of one turn depends on how wide and wordy the dataset is, so no fixed value is safe for every dataset.
+
+**Observed on Online Retail with `qwen3.5:9b` (one run before and one after the estimate; not metrics):**
+- *Before:* the second explore call had a prompt of 7243 tokens, over the budget, because the check ran on the 3667 tokens of the first call.
+- *After:* the estimate for the second call was 7125 tokens, so the phase ended without making it. The answer call, which has no tool definitions but has the final message, had a prompt of 6515 tokens and an answer of 278.
+
+**Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules.

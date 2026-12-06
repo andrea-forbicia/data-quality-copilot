@@ -68,6 +68,20 @@ class Settings(BaseSettings):
         description="Most LLM calls in the explore phase, where the model may "
         "call tools before writing its rules; each call may ask for several tools.",
     )
+    max_tool_calls_per_step: int = Field(
+        default=8,
+        ge=1,
+        le=50,
+        description="Most tool calls run for one LLM call of the explore phase; "
+        "the extra ones get an error and can be asked again in the next call.",
+    )
+    explore_context_pct: float = Field(
+        default=60,
+        gt=0,
+        lt=100,
+        description="The explore phase ends when the conversation uses this "
+        "percentage of DQ_NUM_CTX, leaving room for the final answer.",
+    )
     llm_log_path: Path = Field(
         default=Path("logs/llm_calls.jsonl"),
         description="JSONL file where every LLM call is appended.",
