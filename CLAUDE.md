@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 4.5
-- **Next step:** 4.6
+- **Current phase:** 5 - API, Docker and documentation (not started: explain its concepts first)
+- **Last completed step:** 4.6 (phase 4 done)
+- **Next step:** 5.1
 - **Open notes:** none.
 
 ## How to work with me
