@@ -1,0 +1,43 @@
+{
+  "config_sha256": "6fe98b419a8b7d3f238f68f3df90bad52ec12410a8c7c667d9161f570f9e2dea",
+  "datasets": {
+    "penguins": {
+      "rows": 344,
+      "injected": 25,
+      "by_column": {
+        "body_mass_g/out_of_range": 5,
+        "flipper_length_mm/out_of_range": 5,
+        "island/unexpected_category": 5,
+        "sex/unexpected_category": 5,
+        "species/null": 5
+      },
+      "data_sha256": "178d88f9b84483f0c48d9d118fe386adf943369c252cb33105576fa57177717c",
+      "errors_sha256": "0d63b684440586339befaf775a111cdacbe4e19947eb3b338b3f6e4e06caed63"
+    },
+    "adult": {
+      "rows": 32561,
+      "injected": 1630,
+      "by_column": {
+        "age/out_of_range": 326,
+        "education/null": 326,
+        "hours-per-week/out_of_range": 326,
+        "sex/unexpected_category": 326,
+        "workclass/unexpected_category": 326
+      },
+      "data_sha256": "1af75764b19256311bd6d919e8b19958d8460673fe95a182085c887cd88e7625",
+      "errors_sha256": "f3b8fbddc3a6a76052b8cb522c11c753c46c75034e7312658def28c3704c8bbe"
+    },
+    "online_retail": {
+      "rows": 541909,
+      "injected": 21676,
+      "by_column": {
+        "Country/unexpected_category": 5419,
+        "CustomerID/out_of_range": 5419,
+        "InvoiceNo/wrong_format": 5419,
+        "StockCode/null": 5419
+      },
+      "data_sha256": "ba01fba06b42700482c224f0f25601c3ac980f15c66706dc587ef80918fbbad3",
+      "errors_sha256": "34c9df90c3d8618c18520680eff75c986fc9181303c5b4c1bc23b61a480dd312"
+    }
+  }
+}

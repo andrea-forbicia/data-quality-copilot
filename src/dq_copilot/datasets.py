@@ -124,12 +124,14 @@ def convert_excel(folder: Path) -> list[Path]:
         parquet = excel.with_suffix(".parquet")
         if not parquet.exists():
             logger.info("%s: converting to Parquet", excel.name)
-            _write_parquet(pl.read_excel(excel, infer_schema_length=None), parquet)
+            write_parquet_atomically(
+                pl.read_excel(excel, infer_schema_length=None), parquet
+            )
         converted.append(parquet)
     return converted
 
 
-def _write_parquet(df: pl.DataFrame, parquet: Path) -> None:
+def write_parquet_atomically(df: pl.DataFrame, parquet: Path) -> None:
     """Write through a ``.part`` file, so a failed write never looks complete."""
     partial = parquet.with_name(parquet.name + ".part")
     try:
@@ -171,7 +173,7 @@ def convert_csv(folder: Path, conversion: CsvConversion) -> Path:
     parquet = csv.with_suffix(".parquet")
     if not parquet.exists():
         logger.info("%s: converting to Parquet", csv.name)
-        _write_parquet(read_headerless_csv(csv, conversion), parquet)
+        write_parquet_atomically(read_headerless_csv(csv, conversion), parquet)
     return parquet
 
 
