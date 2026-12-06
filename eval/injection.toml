@@ -14,6 +14,9 @@
 # - wrong_format: a value from `values`, absent from the source (regex)
 # - unexpected_category: a value from `values`, absent from the source
 #   (allowed_values)
+# - duplicate: copies of whole rows, appended at the end; no `column`. No catalog
+#   rule catches it (`unique` checks one column, and no column is unique), so it
+#   is reported apart from the recall.
 # `values` are used in turn, in order.
 
 seed = 42
@@ -49,6 +52,9 @@ column = "sex"
 error = "unexpected_category"
 values = ["M", "unknown"]
 
+[[datasets.injections]]
+error = "duplicate"
+
 [[datasets]]
 name = "adult"
 source = "data/raw/adult/adult.parquet"
@@ -77,6 +83,9 @@ column = "sex"
 error = "unexpected_category"
 values = ["F", "M", "female"]
 
+[[datasets.injections]]
+error = "duplicate"
+
 [[datasets]]
 name = "online_retail"
 source = "data/raw/online_retail/Online Retail.parquet"
@@ -99,3 +108,6 @@ values = ["INV-536365", "53636", "5363650"]
 column = "Country"
 error = "unexpected_category"
 values = ["Narnia", "UK", "united kingdom"]
+
+[[datasets.injections]]
+error = "duplicate"

@@ -32,6 +32,7 @@ BIG_QTY = Injection(column="qty", error=ErrorType.OUT_OF_RANGE, values=[-1, 1000
 NEW_COUNTRY = Injection(
     column="country", error=ErrorType.UNEXPECTED_CATEGORY, values=["Narnia"]
 )
+DUPLICATE = Injection(error=ErrorType.DUPLICATE)
 
 
 def run_inject(
@@ -159,7 +160,7 @@ def test_values_that_are_not_errors_are_rejected(
 
 
 def test_not_enough_free_cells_is_an_error() -> None:
-    with pytest.raises(InjectionError, match="cells needed"):
+    with pytest.raises(InjectionError, match="rows needed"):
         run_inject(NULL_QTY, BIG_QTY, fraction=0.5)
 
 
@@ -169,6 +170,9 @@ def test_not_enough_free_cells_is_an_error() -> None:
         {"column": "qty", "error": "null", "values": [1]},
         {"column": "qty", "error": "out_of_range"},
         {"column": "qty", "error": "typo", "values": ["x"]},
+        {"error": "null"},
+        {"column": "qty", "error": "duplicate"},
+        {"error": "duplicate", "values": [1]},
     ],
 )
 def test_invalid_injections_are_rejected(fields: dict) -> None:
@@ -207,3 +211,51 @@ def test_run_writes_the_dataset_the_list_and_a_summary(tmp_path: Path) -> None:
         "qty/null": 3,
     }
     assert len(str(summary["orders"]["data_sha256"])) == 64
+
+
+def test_duplicates_are_copies_appended_at_the_end() -> None:
+    corrupted, errors = run_inject(NULL_QTY, DUPLICATE)
+
+    copies = errors.filter(pl.col("error") == "duplicate")
+    assert corrupted.height == DF.height + 3
+    assert copies["row"].to_list() == [20, 21, 22]
+    assert copies["column"].null_count() == 3
+    for row, source in copies.select("row", "source_row").iter_rows():
+        assert corrupted.row(row) == DF.row(source)
+
+
+def test_duplicates_keep_the_cell_errors_in_place() -> None:
+    corrupted, errors = run_inject(NULL_QTY, DUPLICATE, NEW_COUNTRY)
+
+    cells = errors.filter(pl.col("error") != "duplicate")
+    listed = set(cells.select("row", "column").iter_rows())
+    assert listed == changed_cells(DF, corrupted.head(DF.height))
+
+
+def test_copied_rows_have_no_injected_error() -> None:
+    _, errors = run_inject(NULL_QTY, DUPLICATE, NEW_COUNTRY, fraction=0.3)
+
+    sources = set(errors["source_row"].drop_nulls().to_list())
+    changed = set(errors.filter(pl.col("column").is_not_null())["row"].to_list())
+    assert sources
+    assert not sources & changed
+
+
+def test_summary_counts_duplicates_as_rows(tmp_path: Path) -> None:
+    source = tmp_path / "orders.csv"
+    DF.write_csv(source)
+    config = InjectionConfig(
+        seed=1,
+        fraction=0.1,
+        min_cells=3,
+        datasets=[
+            DatasetInjections(
+                name="orders", source=source, injections=[NULL_QTY, DUPLICATE]
+            )
+        ],
+    )
+
+    summary = run(config, tmp_path / "out")
+
+    assert summary["orders"]["rows"] == 23
+    assert summary["orders"]["by_column"] == {"qty/null": 3, "rows/duplicate": 3}

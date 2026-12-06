@@ -9,7 +9,9 @@ row, column, error type, original value and injected value.
 What to inject is configured by hand in ``eval/injection.toml`` (D33): for each
 dataset, a list of injections, each one an error type on one column. The rows
 are drawn with a fixed seed, so the same configuration on the same data gives
-the same files. Every injected value is checked against the source: an
+the same files. A ``duplicate`` copies whole rows to the end of the table; no
+catalog rule can catch it, so it is reported apart from the recall. Every
+injected value is checked against the source: an
 ``out_of_range`` value must be outside its min and max, a ``wrong_format`` or
 ``unexpected_category`` value must not occur in the column. A configuration that
 would inject a value that is not an error is rejected.
@@ -46,12 +48,30 @@ ConfigValue = int | float | str
 
 
 class ErrorType(StrEnum):
-    """The kinds of error injected, each one caught by a rule of the catalog."""
+    """The kinds of error injected, with the catalog rule that catches each one."""
 
     NULL = "null"  # not_null
     OUT_OF_RANGE = "out_of_range"  # range
     WRONG_FORMAT = "wrong_format"  # regex
     UNEXPECTED_CATEGORY = "unexpected_category"  # allowed_values
+    # A copy of a whole row. No catalog rule catches it: ``unique`` checks one
+    # column, and no column of the datasets is unique. Reported apart from the
+    # recall (D33).
+    DUPLICATE = "duplicate"
+
+
+# The errors that change one cell and take values to write.
+VALUED = (ErrorType.OUT_OF_RANGE, ErrorType.WRONG_FORMAT, ErrorType.UNEXPECTED_CATEGORY)
+
+# The list of injected errors: one row per injected cell or duplicated row.
+ERRORS_SCHEMA = {
+    ROW: pl.UInt32,
+    "column": pl.String,  # null for a duplicate
+    "error": pl.String,
+    "original": pl.String,
+    "injected": pl.String,
+    "source_row": pl.UInt32,  # the copied row, for a duplicate
+}
 
 
 class InjectionError(Exception):
@@ -59,21 +79,25 @@ class InjectionError(Exception):
 
 
 class Injection(BaseModel):
-    """One error type injected into one column."""
+    """One error type injected into one column, or duplicated rows."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    column: str
+    # None only for ``duplicate``, which copies whole rows.
+    column: str | None = None
     error: ErrorType
-    # The injected values, used in turn; none for ``null``.
+    # The injected values, used in turn; only for the errors in ``VALUED``.
     values: list[ConfigValue] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def values_match_the_error(self) -> Self:
-        if self.error is ErrorType.NULL and self.values:
-            raise ValueError(f"{self.column}: a null injection takes no values")
-        if self.error is not ErrorType.NULL and not self.values:
-            raise ValueError(f"{self.column}: {self.error} needs values")
+    def fields_match_the_error(self) -> Self:
+        name = f"{self.column or 'rows'} ({self.error})"
+        if (self.error is ErrorType.DUPLICATE) != (self.column is None):
+            raise ValueError(
+                f"{name}: a column is needed for every error but duplicate"
+            )
+        if (self.error in VALUED) != bool(self.values):
+            raise ValueError(f"{name}: values are needed for {', '.join(VALUED)} only")
         return self
 
 
@@ -134,6 +158,14 @@ def _injected_series(source: pl.Series, injection: Injection, count: int) -> pl.
     )
 
 
+def _free_rows(df: pl.DataFrame, column: str | None, taken: pl.Series) -> pl.Series:
+    """Rows with no injected error yet, and not null in ``column`` if given."""
+    free = df.with_row_index(ROW).filter(~pl.col(ROW).is_in(taken.implode()))
+    if column is not None:
+        free = free.filter(pl.col(column).is_not_null())
+    return free[ROW]
+
+
 def inject(
     df: pl.DataFrame,
     injections: list[Injection],
@@ -141,50 +173,68 @@ def inject(
     fraction: float,
     min_cells: int,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """Return ``df`` with the errors injected, and the list of injected cells.
+    """Return ``df`` with the errors injected, and the list of injected errors.
 
-    Each injection changes ``fraction`` of the rows, at least ``min_cells``, in
-    its column. Only cells that are not null in ``df`` are chosen, and no row gets
-    two errors, so an error found in a row is attributable to one cell. Rows keep
-    their position, so ``row`` in the list is the position in both tables. Rows
-    are drawn with ``seed`` plus the position of the injection, so adding an
-    injection at the end does not move the others.
+    Each injection affects ``fraction`` of the rows, at least ``min_cells``.
+    A cell error changes one column; only cells that are not null in ``df`` are
+    chosen. A duplicate copies a whole row to the end of the table. No row gets
+    two errors and no copied row has one, so an error found in a row is
+    attributable to one cell. Rows keep their position, so ``row`` in the list
+    is the position in the corrupted table, and in ``df`` too for cell errors.
+    Rows are drawn with ``seed`` plus the position of the injection, so adding
+    an injection at the end does not move the others.
     """
     count = max(min_cells, round(fraction * df.height))
     taken = pl.Series(ROW, [], dtype=pl.UInt32)
     corrupted = df
     errors = []
+    copied: list[pl.Series] = []
     for index, injection in enumerate(injections):
-        if injection.column not in df.columns:
-            raise InjectionError(f"{injection.column}: no such column")
-        source = df[injection.column]
-        injected = _injected_series(source, injection, count)
-        candidates = (
-            df.select(injection.column)
-            .with_row_index(ROW)
-            .filter(
-                pl.col(injection.column).is_not_null(),
-                ~pl.col(ROW).is_in(taken.implode()),
-            )
-        )
-        if candidates.height < count:
+        column = injection.column
+        if column is not None and column not in df.columns:
+            raise InjectionError(f"{column}: no such column")
+        free = _free_rows(df, column, taken)
+        if free.len() < count:
             raise InjectionError(
-                f"{injection.column}: {count} cells needed, {candidates.height} free"
+                f"{column or 'rows'}: {count} rows needed, {free.len()} free"
             )
-        rows = candidates.sample(count, seed=seed + index)[ROW].sort()
+        rows = free.sample(count, seed=seed + index).sort()
         taken = pl.concat([taken, rows])
-        corrupted = corrupted.with_columns(
-            corrupted[injection.column].scatter(rows, injected)
-        )
+        if column is None:
+            copied.append(rows)
+            continue
+        source = df[column]
+        injected = _injected_series(source, injection, count)
+        corrupted = corrupted.with_columns(corrupted[column].scatter(rows, injected))
         errors.append(
             pl.DataFrame(
                 {
                     ROW: rows,
-                    "column": [injection.column] * count,
+                    "column": [column] * count,
                     "error": [str(injection.error)] * count,
                     "original": source.gather(rows).cast(pl.String),
                     "injected": injected.cast(pl.String),
-                }
+                    "source_row": None,
+                },
+                schema=ERRORS_SCHEMA,
+            )
+        )
+    # The copies go last, so the cell errors keep the positions of ``df``.
+    # Their source rows have no injected error, so they equal those of ``df``.
+    for rows in copied:
+        start = corrupted.height
+        corrupted = pl.concat([corrupted, df[rows]])
+        errors.append(
+            pl.DataFrame(
+                {
+                    ROW: range(start, start + rows.len()),
+                    "column": None,
+                    "error": str(ErrorType.DUPLICATE),
+                    "original": None,
+                    "injected": None,
+                    "source_row": rows,
+                },
+                schema=ERRORS_SCHEMA,
             )
         )
     return corrupted, pl.concat(errors).sort(ROW)
@@ -209,12 +259,16 @@ def run(config: InjectionConfig, out: Path) -> dict[str, dict[str, object]]:
         errors_path = folder / ERRORS_FILE
         write_parquet_atomically(corrupted, data_path)
         write_parquet_atomically(errors, errors_path)
-        counts = errors.group_by("column", "error").len().sort("column", "error")
+        counts = (
+            errors.group_by("column", "error")
+            .len()
+            .sort("column", "error", nulls_last=True)
+        )
         summary[dataset.name] = {
             "rows": corrupted.height,
             "injected": errors.height,
             "by_column": {
-                f"{row['column']}/{row['error']}": row["len"]
+                f"{row['column'] or 'rows'}/{row['error']}": row["len"]
                 for row in counts.iter_rows(named=True)
             },
             "data_sha256": sha256_of(data_path),
