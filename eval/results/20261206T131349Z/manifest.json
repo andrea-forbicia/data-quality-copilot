@@ -1,0 +1,64 @@
+{
+  "created_at": "2026-12-06T13:13:49.414600Z",
+  "models": [
+    "qwen3.5:9b",
+    "gemma4:12b",
+    "llama3.1:8b"
+  ],
+  "modes": [
+    "propose_rules",
+    "propose_rules_agent"
+  ],
+  "datasets": [
+    {
+      "name": "penguins",
+      "data": "eval/data/penguins/penguins.parquet",
+      "errors": "eval/data/penguins/errors.parquet",
+      "source": "data/raw/penguins/penguins.csv",
+      "null_values": [
+        "NA"
+      ]
+    },
+    {
+      "name": "adult",
+      "data": "eval/data/adult/adult.parquet",
+      "errors": "eval/data/adult/errors.parquet",
+      "source": "data/raw/adult/adult.parquet",
+      "null_values": null
+    },
+    {
+      "name": "online_retail",
+      "data": "eval/data/online_retail/online_retail.parquet",
+      "errors": "eval/data/online_retail/errors.parquet",
+      "source": "data/raw/online_retail/Online Retail.parquet",
+      "null_values": null
+    }
+  ],
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "injection_config_sha256": "f79c7986f2635fd0f4e9809c4432d6c233a8236c42595efb611bc857d6d945d9",
+  "settings": {
+    "ollama_url": "http://localhost:11434/",
+    "model": "qwen3.5:9b",
+    "request_timeout_s": 300.0,
+    "temperature": 0.3,
+    "seed": 1,
+    "think": false,
+    "num_ctx": 8192,
+    "num_predict": 4096,
+    "max_attempts": 3,
+    "max_tool_steps": 6,
+    "max_tool_calls_per_step": 8,
+    "explore_context_pct": 60.0,
+    "llm_log_path": "logs/llm_calls.jsonl",
+    "prompts_dir": "prompts",
+    "rules_prompt_version": "v1",
+    "agent_prompt_version": "v1",
+    "explain_prompt_version": "v1"
+  }
+}
