@@ -5,6 +5,8 @@ Each prompt version is a folder with these files::
     prompts/<name>/<version>/system.md   fixed instructions
     prompts/<name>/<version>/user.md     the data of one request
     prompts/<name>/<version>/retry.md    optional: asks to fix an invalid answer
+    prompts/<name>/<version>/final.md    optional: ends the tool phase and asks
+                                         for the structured answer
 
 All files are ``string.Template`` texts: ``$profile`` is a placeholder filled by
 the caller, and ``$$`` writes a literal dollar sign. A change to a prompt is a new
@@ -24,6 +26,7 @@ VERSION_PATTERN = re.compile(r"v[1-9][0-9]*")
 SYSTEM_FILE = "system.md"
 USER_FILE = "user.md"
 RETRY_FILE = "retry.md"
+FINAL_FILE = "final.md"
 
 
 class PromptError(Exception):
@@ -39,6 +42,7 @@ class Prompt:
     system: Template
     user: Template
     retry: Template | None = None
+    final: Template | None = None
 
     @property
     def id(self) -> str:
@@ -76,6 +80,13 @@ class Prompt:
         self._check_values(set(self.retry.get_identifiers()), values)
         return {"role": "user", "content": self.retry.substitute(values)}
 
+    def final_message(self, **values: str) -> Message:
+        """Fill the final template and return it as a user message."""
+        if self.final is None:
+            raise PromptError(f"{self.id}: no {FINAL_FILE}")
+        self._check_values(set(self.final.get_identifiers()), values)
+        return {"role": "user", "content": self.final.substitute(values)}
+
 
 def _read_template(path: Path) -> Template:
     try:
@@ -98,10 +109,12 @@ def load_prompt(prompts_dir: Path, name: str, version: str) -> Prompt:
         raise PromptError(f"invalid prompt version: {version!r} (expected v1, v2, ...)")
     folder = prompts_dir / name / version
     retry_path = folder / RETRY_FILE
+    final_path = folder / FINAL_FILE
     return Prompt(
         name=name,
         version=version,
         system=_read_template(folder / SYSTEM_FILE),
         user=_read_template(folder / USER_FILE),
         retry=_read_template(retry_path) if retry_path.exists() else None,
+        final=_read_template(final_path) if final_path.exists() else None,
     )

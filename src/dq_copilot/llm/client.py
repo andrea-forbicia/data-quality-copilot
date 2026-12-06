@@ -3,7 +3,9 @@
 It reads the model, URL, timeout and generation options from ``Settings``,
 measures the latency and returns the fields the rest of the project needs (text,
 token counts, latency) in one small model. A JSON schema passed as ``schema``
-becomes Ollama structured output: the answer is constrained to that shape. Every
+becomes Ollama structured output: the answer is constrained to that shape. Tool
+definitions passed as ``tools`` let the model ask for tool calls, returned in
+``LlmResponse.tool_calls``; running them is the caller's job. Every
 failure of the call, a truncated answer included, becomes an ``LlmError``, so
 the callers handle one exception type.
 """
@@ -21,8 +23,11 @@ from dq_copilot.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-Message = dict[str, str]
+# A chat message: role and content, plus ``tool_calls`` for an assistant message
+# that asked for tools and ``tool_name`` for a tool result.
+Message = dict[str, Any]
 JsonSchema = Mapping[str, Any]
+ToolDefinition = Mapping[str, Any]
 
 
 class LlmError(Exception):
@@ -44,6 +49,15 @@ class LlmError(Exception):
         self.response = response
 
 
+class ToolCall(BaseModel):
+    """A tool the model asked to run, with its arguments (not yet validated)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    arguments: dict[str, Any]
+
+
 class LlmResponse(BaseModel):
     """One answer of the model, with the numbers needed for logging."""
 
@@ -52,6 +66,7 @@ class LlmResponse(BaseModel):
     model: str
     content: str
     thinking: str | None = None
+    tool_calls: list[ToolCall] = []
     prompt_tokens: int | None = None
     output_tokens: int | None = None
     latency_s: float
@@ -79,12 +94,16 @@ class OllamaClient:
         )
 
     def chat(
-        self, messages: Sequence[Message], schema: JsonSchema | None = None
+        self,
+        messages: Sequence[Message],
+        schema: JsonSchema | None = None,
+        tools: Sequence[ToolDefinition] | None = None,
     ) -> LlmResponse:
         """Send the conversation and return the model's answer.
 
         With ``schema``, Ollama only lets the model write JSON of that shape. The
-        shape is not the meaning: the caller still validates the answer.
+        shape is not the meaning: the caller still validates the answer. With
+        ``tools``, the model may answer with tool calls instead of text.
         """
         start = time.perf_counter()
         try:
@@ -92,6 +111,7 @@ class OllamaClient:
                 model=self.model,
                 messages=list(messages),
                 format=dict(schema) if schema is not None else None,
+                tools=[dict(tool) for tool in tools] if tools is not None else None,
                 think=self.think,
                 options=self.options,
             )
@@ -111,6 +131,12 @@ class OllamaClient:
             model=self.model,
             content=response.message.content or "",
             thinking=response.message.thinking,
+            tool_calls=[
+                ToolCall(
+                    name=call.function.name, arguments=dict(call.function.arguments)
+                )
+                for call in response.message.tool_calls or []
+            ],
             prompt_tokens=response.prompt_eval_count,
             output_tokens=response.eval_count,
             latency_s=latency,

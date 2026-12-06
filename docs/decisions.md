@@ -430,3 +430,33 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Passing Python functions as tools (`tools=[profile_column]`), with the schema inferred by the library from type hints and docstrings: less code, but implicit, with no bounds, and the validation would still be separate.
 - Starting with only `profile_column` and `sample_rows`: a simpler loop, but `test_rule` is what lets the model check a rule against the data before proposing it, at no extra risk because it reuses the catalog models and the engine.
 - `test_rule` with the rule as a JSON string argument: it would survive the library, but the model would have to write JSON inside JSON and the catalog fields would not be described.
+
+## D28 - Agent loop in two phases: explore with tools, then a structured answer (2026-12-06, step 3.2)
+
+**Context:** with the tools of D27 the model can look at the data before proposing rules. It needs a loop that runs its tool calls and gives back the results, and a way to hand over the final rules. In Ollama, `format` (structured output, D22) turns the JSON schema into a grammar that constrains the whole answer, so a call that has both `format` and `tools` leaves the model no room to call a tool.
+
+**Decision:**
+- **Two phases** (`llm/agent.py`, `propose_rules_with_tools`).
+  - **Explore:** calls with `tools` and without `format`. Each tool call is validated and run by `DatasetTools`. The model's message (with its `tool_calls`) and one `{"role": "tool", "tool_name": ..., "content": ...}` message per result go back into the conversation. An invalid call (`ToolError`) goes back as `error: <message>`, so the model can correct it, and the loop goes on. The phase ends when the model answers without tool calls, or after `DQ_MAX_TOOL_STEPS` calls (default 6).
+  - **Answer:** the whole conversation plus the prompt's `final.md` goes through the same `ask_with_retries` path as `propose_rules`: `format` with the `RuleSet` schema, no tools, validation rule by rule, retries.
+- **A new prompt, `propose_rules_agent/v1`,** and not `propose_rules/v2` as first planned. It has the same catalog and answer format as `propose_rules/v1`, plus a section on the tools (with the step budget, `$max_steps`), and a new optional prompt file, `final.md`. The call log `task` is the prompt name, so a separate name keeps the runs of the two approaches apart in the log and in the phase 4 comparison. `propose_rules` with `v1` stays available and unchanged, so the recordings of D26 still replay. Its version is `DQ_AGENT_PROMPT_VERSION`.
+- **The model starts from the same compact profile** as `propose_rules`; the tools only add detail. The function takes the DataFrame and builds the profile itself, so the profile and the tools always describe the same data.
+- **Call log:** two new fields with defaults, so older records still read. `phase` is `explore` or `answer`, and `tool_calls` holds the calls the model asked for. All calls of a run share one `run_id` (`ask_with_retries` now accepts it), and `attempt`/`max_attempts` count the calls within each phase. An explore call is `invalid` when at least one of its tool calls was rejected, and the rejection messages are its `errors`. What each tool returned is logged in step 3.4.
+- **Client:** `chat` accepts `tools` and returns `LlmResponse.tool_calls` (name and arguments, not yet validated); a message is now `dict[str, Any]`, because an assistant message can carry tool calls.
+
+**Rationale:**
+- The final answer stays constrained by the grammar and reuses the validation and retry of D22 and D23 unchanged: the agent adds a phase in front, it does not replace what already works.
+- A `submit_rules` tool would hand over the rules as tool arguments, with no grammar. Its schema (a list of rule objects of different types) is exactly what the `ollama` library drops (D27), so the model would see only `"type": "array"`.
+- A step limit is needed from the start: without it a model that keeps calling tools never ends. The other safety limits come in step 3.3.
+
+**Rejected:**
+- `submit_rules` tool, for the reasons above.
+- `format` and `tools` in the same call: the grammar constrains the whole answer, so the model could not call tools.
+- `propose_rules/v2`: it would have put two different tasks under one prompt name and one `task` in the log.
+
+**Observed in one smoke run per model on Penguins (default settings; not metrics):**
+- `qwen3.5:9b` called `profile_column` on all 8 columns in a single turn, then wrote its rules as plain text in the second turn and as valid JSON in the answer phase.
+- `gemma4:12b` called no tool and wrote its rules at once.
+- `llama3.1:8b` wrote a tool call as text in its answer ("I will call the `profile_column` tool ..." followed by JSON), which Ollama did not parse as a tool call, so the loop ended after one call.
+
+All three runs gave valid rules at the first answer attempt. So whether the models use the tools at all is an open question for the evaluation in phase 4, and one turn can ask for many tools (a limit for step 3.3).

@@ -61,6 +61,13 @@ class Settings(BaseSettings):
         description="Most LLM calls for one task: the first answer plus the "
         "retries after an invalid one.",
     )
+    max_tool_steps: int = Field(
+        default=6,
+        ge=1,
+        le=20,
+        description="Most LLM calls in the explore phase, where the model may "
+        "call tools before writing its rules; each call may ask for several tools.",
+    )
     llm_log_path: Path = Field(
         default=Path("logs/llm_calls.jsonl"),
         description="JSONL file where every LLM call is appended.",
@@ -75,6 +82,12 @@ class Settings(BaseSettings):
         pattern=r"^v[1-9][0-9]*$",
         description="Version of the prompt that proposes rules, a folder under "
         "prompts/propose_rules/.",
+    )
+    agent_prompt_version: str = Field(
+        default="v1",
+        pattern=r"^v[1-9][0-9]*$",
+        description="Version of the prompt that proposes rules after exploring "
+        "the data with tools, a folder under prompts/propose_rules_agent/.",
     )
     explain_prompt_version: str = Field(
         default="v1",
