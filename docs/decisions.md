@@ -683,3 +683,32 @@ Checked on the real files: the cells that differ from the source are exactly the
 - A micro average over the datasets: one sentence to explain ("share of all the errors found"), but dominated by the largest dataset.
 - Writing the tables of `docs/metrics.md` by hand from the log: no code, but error-prone and not reproducible.
 
+## D38 - Rule prompts v2: three general corrections from an error analysis, applied together (2026-12-06, step 4.6)
+
+**Context:** step 4.6 improves the prompt from the results and measures again. Before changing it, the misses of the step 4.4 run (90 runs, prompts v1) were crossed with the rules each run proposed on the missed column. Three patterns came out:
+1. **The model copies the dirty values into its rules.** `allowed_values` lists include the injected categories (all of them, for the `island` column of Penguins in some runs), and ranges repeat the minimum and maximum of the corrupted profile (`body_mass_g` from -4200 to 42000). With tools it is worse: `profile_column` shows the rare values and the model adds them to the list (the unexpected `island` was caught in 2 runs out of 15 with tools, 9 without).
+2. **Null thresholds that tolerate the errors.** `max_null_pct` is set above the share of nulls the model sees (2% on `species`, 5% to 50% on `StockCode`), while 1% of the values were nulled: they always pass. The v1 sentence "If some nulls are acceptable, set a threshold" invites this.
+3. **Category columns left unchecked.** On `workclass`, `Country` and `StockCode` the model often proposes only `not_null` or `type`, or nothing: the unexpected `workclass` was never caught without tools in 15 runs.
+
+**Decision:**
+- **One v2 with the three corrections together**, in both rule prompts (`propose_rules/v2`, `propose_rules_agent/v2`), now the defaults of `DQ_RULES_PROMPT_VERSION` and `DQ_AGENT_PROMPT_VERSION`. The v1 files are unchanged, so both versions can still be run.
+  - Bounds come from the meaning of the column, not from the profile's `min` and `max`, which are often errors.
+  - Allowed values are the valid ones: a rare value, a variant of a frequent one (case, spacing, spelling, abbreviation) or a placeholder for a missing value is probably an error.
+  - Nulls are errors unless the column is optional by nature; the threshold is never set from the share of nulls in the profile.
+  - Check the content of every column: `not_null` and `type` do not catch a wrong value.
+- **One more sentence in the tool prompt:** rare values seen with `profile_column` and rows that break `test_rule` are candidate errors, not values to accept; a good rule breaks on a few suspicious rows.
+- **General guidance only:** no column name or injected value of the evaluation datasets in the prompts; the examples come from other domains (a month between 1 and 12, an optional second address line). An example about ages "in the hundreds" was removed from the draft because Adult has an `age` column with injected values 150 and 999.
+- The recordings of the replay tests were taken again with v2.
+
+**Rationale:**
+- Error analysis before prompt changes: the corrections answer observed failures, not guesses, and the per-injection counts tell whether each one worked.
+- All three at once: with recall standard deviations around 0.1 and 5 seeds, the effect of one sentence could be lost in the noise; together they are more likely to give a measurable change, with one run of about 20 minutes. The per-injection counts still show roughly which correction helped.
+- The same guidance in both modes keeps the comparison with and without tools fair: only the access to the data differs.
+- General guidance limits overfitting to the evaluation set: a prompt that named "Atlantis" would raise the recall without improving the system.
+
+**Rejected:**
+- One correction per version (v2, v3, v4), each measured (ablation): each change attributable, but three runs, about an hour of GPU and 3 MB of results each, effects probably not distinguishable with 5 seeds, and an order-dependent result.
+- v2 only for `propose_rules`, the tool prompt left at v1: less work, but the comparison with and without tools would no longer be at parity, and the worst behavior of the tool mode would stay.
+
+**Measured** (`eval/results/20261206T135603Z`, details in `docs/metrics.md`): mean recall over the datasets, v1 → v2, 0.51 → 0.70 and 0.37 → 0.67 for `qwen3.5:9b` without and with tools, 0.49 → 0.64 and 0.45 → 0.61 for `gemma4:12b`, 0.50 → 0.66 and 0.29 → 0.28 for `llama3.1:8b`. For the four `qwen3.5:9b` and `gemma4:12b` combinations the ranges over the seeds do not overlap with v1. The false alarm rate rises without tools (stricter rules also fire on the pre-existing errors of the sources), and one `llama3.1:8b` run with tools was cut at the output token limit. The measure is on the same datasets the analysis looked at, so the gain on other data may be smaller.
+

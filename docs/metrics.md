@@ -2,15 +2,13 @@
 
 Real measured numbers only. Every number below comes from a folder in `eval/results/`, committed with its call logs: `make score EVAL_OUT=<folder>` computes it again from the files, with no LLM call, and writes the same tables to `summary.md` in the folder.
 
-## Rule proposal: evaluation with repetitions (step 4.4)
-
-Source: [`eval/results/20261206T131349Z`](../eval/results/20261206T131349Z/summary.md).
+## Setup of the rule proposal evaluations
 
 **Setup**
 - **Datasets** with injected errors (`make inject`, D33): Penguins (349 rows), Adult (32,887 rows), Online Retail (547,328 rows). In each one, 1% of the rows (at least 5) get one error per injection: nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows. Duplicate rows are counted apart and kept out of the recall: no rule of the catalog can catch them.
 - **Models** (D4): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b`, on Ollama 0.40.19 with an RTX 4060 Ti 16 GB.
-- **Modes** (D35): `profile`, the compact profile only (`propose_rules/v1`); `tools`, explore the data with tools, then answer (`propose_rules_agent/v1`).
-- **Repetitions** (D36): 5 seeds (1 to 5) at temperature 0.3, the default configuration. 90 runs.
+- **Modes** (D35): `profile`, the compact profile only (`propose_rules`); `tools`, explore the data with tools, then answer (`propose_rules_agent`). Each section names the prompt version.
+- **Repetitions** (D36): 5 seeds (1 to 5) at temperature 0.3, the default configuration: 90 runs per evaluation.
 
 **Metrics** (D34)
 - **Recall:** share of the injected cell errors whose own cell is flagged by a proposed rule.
@@ -18,9 +16,73 @@ Source: [`eval/results/20261206T131349Z`](../eval/results/20261206T131349Z/summa
 - **Valid at 1st attempt:** share of runs whose first answer passed the Pydantic validation.
 - **Tokens and seconds per run:** all the LLM calls of a run, prompt and output tokens; seconds are LLM and tool time, with the model already loaded (D35).
 
+Every table by model and mode is a macro average over the datasets (D37): for each seed the metrics are averaged over the three datasets, each weighing the same, then mean, sample standard deviation and range are taken over the 5 seeds. The tables by dataset are over the 5 seeds of each combination.
+
+## Current: prompts v2 (step 4.6)
+
+Source: [`eval/results/20261206T135603Z`](../eval/results/20261206T135603Z/summary.md). Prompts `propose_rules/v2` and `propose_rules_agent/v2` (D38), everything else as in step 4.4.
+
+### v1 compared with v2
+
+"Ranges overlap" says whether the ranges of the 5 seeds with v1 and with v2 overlap: when they do not, every v2 seed did better than every v1 seed.
+
+| Model | Mode | Recall v1 | Recall v2 | Ranges overlap | False alarm rate v1 → v2 | Valid at 1st attempt v1 → v2 | Tokens per run v1 → v2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.5:9b` | profile | 0.51 ± 0.12 | 0.70 ± 0.05 | no | 0.26 → 0.33 | 100% → 100% | 2,992 → 3,514 |
+| `qwen3.5:9b` | tools | 0.37 ± 0.05 | 0.67 ± 0.03 | no | 0.20 → 0.24 | 100% → 100% | 9,990 → 11,700 |
+| `gemma4:12b` | profile | 0.49 ± 0.04 | 0.64 ± 0.03 | no | 0.07 → 0.12 | 100% → 100% | 2,963 → 3,418 |
+| `gemma4:12b` | tools | 0.45 ± 0.05 | 0.61 ± 0.05 | no | 0.12 → 0.08 | 100% → 100% | 19,491 → 21,489 |
+| `llama3.1:8b` | profile | 0.50 ± 0.13 | 0.66 ± 0.19 | yes | 0.23 → 0.26 | 100% → 100% | 2,491 → 2,953 |
+| `llama3.1:8b` | tools | 0.29 ± 0.08 | 0.28 ± 0.12 | yes | 0.16 → 0.18 | 100% → 87% | 5,821 → 7,107 |
+
 ### By model and mode
 
-Each dataset weighs the same (D37): for each seed the metrics are averaged over the three datasets, then mean, sample standard deviation and range are taken over the 5 seeds.
+| Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Valid at 1st attempt | Tokens per run | Seconds per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.5:9b` | profile | 0.70 ± 0.05 | 0.63–0.75 | 0.33 | 100% | 3,514 | 17.7 |
+| `qwen3.5:9b` | tools | 0.67 ± 0.03 | 0.62–0.70 | 0.24 | 100% | 11,700 | 28.0 |
+| `gemma4:12b` | profile | 0.64 ± 0.03 | 0.61–0.70 | 0.12 | 100% | 3,418 | 8.9 |
+| `gemma4:12b` | tools | 0.61 ± 0.05 | 0.54–0.67 | 0.08 | 100% | 21,489 | 16.5 |
+| `llama3.1:8b` | profile | 0.66 ± 0.19 | 0.42–0.84 | 0.26 | 100% | 2,953 | 9.9 |
+| `llama3.1:8b` | tools | 0.28 ± 0.12 | 0.15–0.47 | 0.18 | 87% | 7,107 | 16.7 |
+
+### By dataset, model and mode
+
+| Dataset | Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Tokens per run | Seconds per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| penguins | `qwen3.5:9b` | profile | 0.88 ± 0.00 | 0.88–0.88 | 0.40 | 3,078 | 16.9 |
+| penguins | `qwen3.5:9b` | tools | 0.89 ± 0.07 | 0.76–0.92 | 0.29 | 13,084 | 18.7 |
+| adult | `qwen3.5:9b` | profile | 0.72 ± 0.11 | 0.60–0.80 | 0.34 | 3,985 | 19.6 |
+| adult | `qwen3.5:9b` | tools | 0.84 ± 0.17 | 0.60–1.00 | 0.23 | 11,272 | 38.8 |
+| online_retail | `qwen3.5:9b` | profile | 0.50 ± 0.12 | 0.33–0.58 | 0.27 | 3,480 | 16.7 |
+| online_retail | `qwen3.5:9b` | tools | 0.28 ± 0.07 | 0.17–0.33 | 0.20 | 10,746 | 26.4 |
+| penguins | `gemma4:12b` | profile | 0.66 ± 0.04 | 0.60–0.68 | 0.00 | 2,876 | 7.0 |
+| penguins | `gemma4:12b` | tools | 0.81 ± 0.07 | 0.76–0.92 | 0.00 | 26,881 | 21.1 |
+| adult | `gemma4:12b` | profile | 0.59 ± 0.09 | 0.55–0.75 | 0.06 | 4,042 | 11.8 |
+| adult | `gemma4:12b` | tools | 0.60 ± 0.07 | 0.55–0.68 | 0.05 | 25,917 | 16.2 |
+| online_retail | `gemma4:12b` | profile | 0.67 ± 0.00 | 0.67–0.67 | 0.31 | 3,335 | 8.0 |
+| online_retail | `gemma4:12b` | tools | 0.43 ± 0.17 | 0.17–0.58 | 0.21 | 11,668 | 12.1 |
+| penguins | `llama3.1:8b` | profile | 0.86 ± 0.04 | 0.80–0.88 | 0.25 | 2,574 | 7.8 |
+| penguins | `llama3.1:8b` | tools | 0.22 ± 0.09 | 0.12–0.36 | 0.12 | 6,325 | 11.5 |
+| adult | `llama3.1:8b` | profile | 0.42 ± 0.23 | 0.12–0.65 | 0.17 | 3,433 | 12.7 |
+| adult | `llama3.1:8b` | tools | 0.28 ± 0.26 | 0.00–0.55 | 0.07 | 8,343 | 28.5 |
+| online_retail | `llama3.1:8b` | profile | 0.70 ± 0.33 | 0.25–1.00 | 0.35 | 2,851 | 9.1 |
+| online_retail | `llama3.1:8b` | tools | 0.35 ± 0.14 | 0.25–0.50 | 0.31 | 6,654 | 10.1 |
+
+### What the numbers say
+
+- **v2 raises the recall of five combinations out of six, four of them clearly:** for `qwen3.5:9b` and `gemma4:12b`, with and without tools, the ranges of the seeds no longer overlap with v1. `qwen3.5:9b` goes from 0.51 to 0.70 without tools and from 0.37 to 0.67 with tools.
+- **The gains are where the error analysis pointed** (D38). Out of 15 runs per injection and mode, the null `species` of Penguins is caught in 15 runs without tools instead of 8; with tools, the unexpected `island` in 11 instead of 2, and the out-of-range `CustomerID` of Online Retail in 10 instead of 3.
+- **The price is more false alarms without tools:** 0.26 → 0.33, 0.07 → 0.12 and 0.23 → 0.26. Stricter rules (no null threshold, narrower ranges and lists) also fire on the pre-existing errors of the source datasets, which the rate counts as false alarms (it is an upper bound, D34). With tools the rate drops for `gemma4:12b` (0.12 → 0.08).
+- **`llama3.1:8b` with tools does not improve** (0.29 → 0.28) and is the only combination below 100% valid answers at the first attempt: one run needed retries and one was cut at 4,096 output tokens and counts as recall 0 (D35).
+- **Tools still do not pay off:** with v2 the recall with tools is close to the one without tools for `qwen3.5:9b` and `gemma4:12b` (0.67 against 0.70, 0.61 against 0.64), for 3.3 and 6.3 times the tokens.
+- **Same datasets as the error analysis:** v2 was written after looking at the misses on these datasets, so the gain may be smaller on other data. The guidance is general (no column name or injected value of these datasets appears in the prompts), which limits the risk without removing it.
+
+## Previous: prompts v1 (step 4.4)
+
+Source: [`eval/results/20261206T131349Z`](../eval/results/20261206T131349Z/summary.md). Prompts `propose_rules/v1` and `propose_rules_agent/v1`.
+
+### By model and mode
 
 | Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Valid at 1st attempt | Tokens per run | Seconds per run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -32,8 +94,6 @@ Each dataset weighs the same (D37): for each seed the metrics are averaged over 
 | `llama3.1:8b` | tools | 0.29 ± 0.08 | 0.22–0.42 | 0.16 | 100% | 5,821 | 9.3 |
 
 ### By dataset, model and mode
-
-Over the 5 seeds of each combination.
 
 | Dataset | Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Tokens per run | Seconds per run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -56,7 +116,7 @@ Over the 5 seeds of each combination.
 | online_retail | `llama3.1:8b` | profile | 0.75 ± 0.25 | 0.50–1.00 | 0.36 | 2,460 | 8.1 |
 | online_retail | `llama3.1:8b` | tools | 0.32 ± 0.15 | 0.25–0.58 | 0.24 | 5,646 | 7.8 |
 
-### What the numbers say
+### What the numbers said
 
 - **Validity is not the problem:** all 90 runs gave a valid answer at the first attempt.
 - **Without tools, the three models are not distinguishable on recall:** the means (0.49 to 0.51) differ by much less than the standard deviations (0.04 to 0.13). `gemma4:12b` is the most stable (standard deviation 0.04) and has the lowest false alarm rate (0.07 against 0.23 and 0.26).

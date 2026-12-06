@@ -71,7 +71,7 @@ Result: real numbers on how well the assistant works, across models and approach
 - [x] 4.3 Run the evaluation on all datasets with 2-3 models, with and without tool calling.
 - [x] 4.4 Repeat each run several times to account for LLM variability.
 - [x] 4.5 Save results in `eval/results/` and a summary table in `docs/metrics.md`.
-- [ ] 4.6 Improve the prompt based on the results and measure again, recording the prompt version.
+- [x] 4.6 Improve the prompt based on the results and measure again, recording the prompt version.
 
 ## Phase 5 - API, Docker and documentation
 Result: a service that starts with one command and a README that can be understood in two minutes.

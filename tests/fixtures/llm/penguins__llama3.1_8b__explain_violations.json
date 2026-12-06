@@ -242,8 +242,8 @@
   "limits": null,
   "records": [
     {
-      "timestamp": "2026-12-06T13:11:49.202429Z",
-      "run_id": "8560a229f9214c11bc180591217fe23f",
+      "timestamp": "2026-12-06T13:52:46.203201Z",
+      "run_id": "c8c1da7c15c246f793bad0ba81541049",
       "task": "explain_violations",
       "prompt_id": "explain_violations/v1",
       "phase": "answer",
@@ -273,7 +273,7 @@
       "tool_results": [],
       "prompt_tokens": 944,
       "output_tokens": 94,
-      "latency_s": 2.2338618140001927,
+      "latency_s": 2.2240847520006355,
       "outcome": "valid",
       "errors": []
     }
