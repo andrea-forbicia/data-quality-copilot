@@ -556,3 +556,38 @@ So the recordings cover the three ways the explore phase ends in practice: no to
 - Evaluating only Penguins and Online Retail: fewer categorical columns to test `allowed_values`, and step 4.3 asks for all the datasets.
 
 **Checked on the converted file:** 32,561 rows and 15 columns; 6 integer columns (`Int64`) and 9 text columns; 1,836 nulls in `workclass`, 1,843 in `occupation` and 583 in `native-country`, the same counts as the `?` in the source.
+
+## D33 - Known errors injected cell by cell, from a hand-written config with a fixed seed (2026-12-06, step 4.1)
+
+**Context:** the evaluation needs datasets whose errors are known, so that the proposed rules can be scored: recall is the share of injected errors that fall in the rows a rule flags. The public datasets are not clean to begin with (Online Retail has null `CustomerID`s, negative quantities and 5,268 duplicate rows; Adult has 24 duplicate rows), so an injected error must be told apart from one that was already there.
+
+**Decision:**
+- **The ground truth is a list of every injected error, cell by cell** (`errors.parquet`): `row` (position in the corrupted table), `column`, `error`, `original` and `injected` value (as text), and `source_row` for a duplicate.
+- **Generated, not committed.** `make inject` (`python -m dq_copilot.evaluation.inject`) reads `data/raw/` and writes `eval/data/<dataset>/<dataset>.parquet` and `errors.parquet`; `eval/data/` is git-ignored, as `data/raw/` is (D6). What is committed is the config, `eval/injection.toml`, and a summary, `eval/injected.json`, with the counts per column and error and the SHA-256 of the files written. A new run that leaves the summary unchanged in git produced identical files.
+- **Hand-written injections per dataset.** Each one is an error type on one column, with realistic values: negative or 999-year ages, `"Narnia"` as a country, `"INV-536365"` as an invoice number, `"M"` for `male`. The config is validated with Pydantic, and every value is checked against the source: an `out_of_range` value must be outside the column's min and max, a `wrong_format` or `unexpected_category` value must not occur in the column. A value that would not be an error is rejected before anything is written.
+- **Error types and the catalog rule meant to catch them:** `null` (`not_null`), `out_of_range` (`range`), `wrong_format` (`regex`), `unexpected_category` (`allowed_values`), and `duplicate`.
+- **How rows are chosen:** each injection affects 1% of the rows (`fraction`), at least 5 (`min_cells`, for Penguins' 344 rows). Only cells that are not null in the source are chosen, and no row gets two errors, so an error found in a row is attributable to one cell. Rows are drawn with Polars `sample` and seed 42 plus the position of the injection, so adding an injection at the end does not move the earlier ones. The values of an injection are used in turn, with no random choice.
+- **Duplicates are injected but kept out of the recall.** A duplicate copies a whole row, with no injected error, to the end of the table, so the cell errors keep the positions of the source. No catalog rule can catch it: `unique` checks one column, and no column of the three datasets is unique. The metrics of step 4.2 report it apart, as "not detectable by the current catalog".
+
+**Rationale:**
+- Cell by cell is the only way to compute recall exactly and to separate injected errors from the pre-existing ones; it also gives recall per error type and per column. The cost is size: the Online Retail list has 27,095 entries, 189 KB in Parquet.
+- Generated files keep binaries out of the history (the six files total about 4 MB, 3.5 MB of them the corrupted Online Retail, and every change of the config would add a new copy), and a change of a fraction is one line of config. The checksums in the committed summary make the reproducibility checkable. Polars is pinned, and a change in how it samples would show up as a changed checksum.
+- Hand-written injections make every error meaningful for its column and easy to explain. An automatic choice by column type would need heuristics of its own (an "out of range" on `fnlwgt`, a sample weight, means nothing) and would hide what was injected.
+- One error per row and clean source rows for the copies make attribution unambiguous: a rule that flags a row flags exactly one injected error.
+- Duplicates follow the roadmap and make a real limit of the catalog visible, instead of hiding it.
+
+**Rejected:**
+- A summary per column (error type and count): simpler, but recall could only be approximated from counts that also include the pre-existing errors.
+- Committing the corrupted datasets: reproducible without regenerating, but about 4 MB of binaries in the history for every change of the config, which D6 already rejected for the sources.
+- Choosing columns and errors automatically from the column types: no config per dataset, but fragile heuristics and less explainable results.
+- No duplicates: a cleaner recall, but it drops an error type of the roadmap. A rule type for duplicate rows would need a discussion of the catalog first (CLAUDE.md).
+
+**Injected (seed 42, `eval/injected.json`):**
+
+| Dataset | Rows after | Cell errors | Duplicate rows |
+| --- | --- | --- | --- |
+| Penguins | 349 | 25 (5 per injection) | 5 |
+| Adult | 32,887 | 1,630 (326 per injection) | 326 |
+| Online Retail | 547,328 | 21,676 (5,419 per injection) | 5,419 |
+
+Checked on the real files: the cells that differ from the source are exactly the listed cell errors, the appended rows equal their source rows, no source row of a copy has an injected error, and two runs give the same checksums.

@@ -39,6 +39,8 @@ The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment va
 
 `make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files and the headerless Adult CSV to Parquet.
 
+`make inject` writes copies of the datasets with known errors into `eval/data/` (nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows), with the list of every injected error. The errors are configured in [`eval/injection.toml`](eval/injection.toml) with a fixed seed; [`eval/injected.json`](eval/injected.json) holds the counts and checksums, so a run that leaves it unchanged produced identical files.
+
 To see the compact profile the LLM reads for a dataset:
 
 ```bash

@@ -62,7 +62,7 @@ Result: the LLM decides on its own which information to investigate before propo
 Result: real numbers on how well the assistant works, across models and approaches.
 
 **Build**
-- [ ] 4.1 Script that injects known errors into the datasets (nulls, duplicates, out-of-range values, wrong formats, unexpected categories) and saves the list of injected errors.
+- [x] 4.1 Script that injects known errors into the datasets (nulls, duplicates, out-of-range values, wrong formats, unexpected categories) and saves the list of injected errors.
 - [ ] 4.2 Define the metrics:
   - [ ] 4.2.1 Injected errors caught by the proposed rules (recall).
   - [ ] 4.2.2 Rules flagging non-existent problems on clean data (false alarms).
