@@ -8,6 +8,7 @@ import pytest
 
 from dq_copilot.llm.explain import ExplanationSet
 from dq_copilot.llm.prompts import PromptError, load_prompt
+from dq_copilot.llm.tools import tool_definitions
 from dq_copilot.logical_types import LogicalType
 from dq_copilot.profiling.llm_view import LlmColumn, LlmProfile
 from dq_copilot.rules.models import Rule, RuleSet
@@ -88,8 +89,13 @@ def test_invalid_name_or_version(tmp_path: Path, name: str, version: str) -> Non
 # The rule proposal prompt
 
 
-def system_text() -> str:
-    return (PROMPTS_DIR / "propose_rules" / "v1" / "system.md").read_text()
+# Both rule prompts describe the same catalog and answer format.
+RULE_PROMPTS = ["propose_rules", "propose_rules_agent"]
+
+
+@pytest.fixture(params=RULE_PROMPTS)
+def system_text(request: pytest.FixtureRequest) -> str:
+    return (PROMPTS_DIR / request.param / "v1" / "system.md").read_text()
 
 
 def test_propose_rules_v1_renders_with_a_profile() -> None:
@@ -107,8 +113,8 @@ def test_propose_rules_v1_renders_with_a_profile() -> None:
     assert user["content"].rstrip().endswith(profile_json)
 
 
-def test_catalog_lists_every_rule_type_and_parameter() -> None:
-    text = system_text()
+def test_catalog_lists_every_rule_type_and_parameter(system_text: str) -> None:
+    text = system_text
 
     for model in RULE_MODELS:
         (rule_type,) = get_args(model.model_fields["rule"].annotation)
@@ -118,15 +124,15 @@ def test_catalog_lists_every_rule_type_and_parameter() -> None:
     assert len(RULE_MODELS) == len(re.findall(r"^## ", text, flags=re.MULTILINE))
 
 
-def test_catalog_lists_every_logical_type() -> None:
-    text = system_text()
+def test_catalog_lists_every_logical_type(system_text: str) -> None:
+    text = system_text
 
     for logical_type in LogicalType:
         assert f"`{logical_type}`" in text
 
 
-def test_answer_example_is_a_valid_rule_set() -> None:
-    (example,) = re.findall(r"```json\n(.*?)```", system_text(), flags=re.DOTALL)
+def test_answer_example_is_a_valid_rule_set(system_text: str) -> None:
+    (example,) = re.findall(r"```json\n(.*?)```", system_text, flags=re.DOTALL)
 
     rule_set = RuleSet.model_validate_json(example)
 
@@ -145,6 +151,29 @@ def test_propose_rules_v1_retry_message() -> None:
     assert "- rules[0].range: min must not be ..." in message["content"]
     with pytest.raises(PromptError, match="missing values"):
         prompt.retry_message()
+
+
+def test_propose_rules_agent_v1_renders_with_tools_and_final_message() -> None:
+    prompt = load_prompt(PROMPTS_DIR, "propose_rules_agent", "v1")
+
+    system, user = prompt.messages(profile='{"rows": 2}', max_steps="6")
+
+    assert prompt.placeholders == {"profile", "max_steps"}
+    assert "at most 6 turns" in system["content"]
+    for definition in tool_definitions():
+        assert f"`{definition['function']['name']}`" in system["content"]
+    assert user["content"].rstrip().endswith('{"rows": 2}')
+    final = prompt.final_message()
+    assert final["role"] == "user"
+    assert "JSON" in final["content"]
+
+
+def test_final_message_needs_a_final_file(tmp_path: Path) -> None:
+    prompt = load_prompt(write_prompt(tmp_path, "Rules.", "$profile"), "demo", "v1")
+
+    assert prompt.final is None
+    with pytest.raises(PromptError, match="no final.md"):
+        prompt.final_message()
 
 
 def test_retry_message_needs_a_retry_file(tmp_path: Path) -> None:
