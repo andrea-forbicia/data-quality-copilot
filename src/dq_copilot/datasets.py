@@ -1,13 +1,16 @@
 """Download the public datasets listed in a TOML manifest and verify their checksums.
 
-Excel files are also converted to Parquet, so the rest of the project reads only
-CSV, Parquet and DuckDB.
+Excel files are also converted to Parquet, and so are the CSV files the manifest
+describes in a ``[<name>.csv]`` table (no header row, spaces around the values,
+a marker for missing values), so the rest of the project reads only plain CSV,
+Parquet and DuckDB.
 
 Usage: ``python -m dq_copilot.datasets [--manifest PATH] [--dest DIR]``
 """
 
 import argparse
 import hashlib
+import io
 import logging
 import tomllib
 import urllib.request
@@ -29,6 +32,15 @@ class ChecksumError(Exception):
 
 
 @dataclass(frozen=True)
+class CsvConversion:
+    """How to read a CSV file with no header row, to convert it to Parquet."""
+
+    file: str
+    columns: list[str]
+    null_values: list[str]
+
+
+@dataclass(frozen=True)
 class Source:
     """One dataset entry of the manifest."""
 
@@ -38,13 +50,19 @@ class Source:
     sha256: str
     license: str
     homepage: str
+    csv: CsvConversion | None = None
 
 
 def load_manifest(path: Path) -> list[Source]:
     """Read the TOML manifest and return one Source per table."""
     with path.open("rb") as f:
         data = tomllib.load(f)
-    return [Source(name=name, **fields) for name, fields in data.items()]
+    sources = []
+    for name, fields in data.items():
+        csv = fields.pop("csv", None)
+        conversion = CsvConversion(**csv) if csv is not None else None
+        sources.append(Source(name=name, csv=conversion, **fields))
+    return sources
 
 
 def sha256_of(path: Path) -> str:
@@ -106,15 +124,55 @@ def convert_excel(folder: Path) -> list[Path]:
         parquet = excel.with_suffix(".parquet")
         if not parquet.exists():
             logger.info("%s: converting to Parquet", excel.name)
-            df = pl.read_excel(excel, infer_schema_length=None)
-            partial = parquet.with_name(parquet.name + ".part")
-            try:
-                df.write_parquet(partial)
-                partial.replace(parquet)
-            finally:
-                partial.unlink(missing_ok=True)
+            _write_parquet(pl.read_excel(excel, infer_schema_length=None), parquet)
         converted.append(parquet)
     return converted
+
+
+def _write_parquet(df: pl.DataFrame, parquet: Path) -> None:
+    """Write through a ``.part`` file, so a failed write never looks complete."""
+    partial = parquet.with_name(parquet.name + ".part")
+    try:
+        df.write_parquet(partial)
+        partial.replace(parquet)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def read_headerless_csv(path: Path, conversion: CsvConversion) -> pl.DataFrame:
+    """Read a CSV with no header row and spaces around its values.
+
+    Every value is first read as text and stripped: read directly, " 77516"
+    would not be a number. The stripped table is then read again, so the column
+    types are inferred from every row, as for Excel, with ``null_values`` as
+    null. Blank lines (a trailing one in adult.data) become rows of nulls and
+    are dropped.
+    """
+    raw = pl.read_csv(
+        path, has_header=False, new_columns=conversion.columns, infer_schema=False
+    )
+    stripped = raw.with_columns(pl.all().str.strip_chars()).filter(
+        pl.any_horizontal(pl.all().is_not_null())
+    )
+    buffer = io.BytesIO()
+    stripped.write_csv(buffer)
+    buffer.seek(0)
+    return pl.read_csv(
+        buffer, null_values=conversion.null_values, infer_schema_length=None
+    )
+
+
+def convert_csv(folder: Path, conversion: CsvConversion) -> Path:
+    """Convert the CSV described by ``conversion`` to a Parquet file next to it.
+
+    An existing Parquet file is kept, so a second run does no work.
+    """
+    csv = folder / conversion.file
+    parquet = csv.with_suffix(".parquet")
+    if not parquet.exists():
+        logger.info("%s: converting to Parquet", csv.name)
+        _write_parquet(read_headerless_csv(csv, conversion), parquet)
+    return parquet
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -128,6 +186,8 @@ def main(argv: list[str] | None = None) -> None:
     for source in load_manifest(args.manifest):
         fetch(source, args.dest)
         convert_excel(args.dest / source.name)
+        if source.csv is not None:
+            convert_csv(args.dest / source.name, source.csv)
 
 
 if __name__ == "__main__":
