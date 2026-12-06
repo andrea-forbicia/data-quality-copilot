@@ -3,8 +3,10 @@
 Each record is complete on its own: the exact messages sent, the generation
 options, the answer, tokens, latency and the outcome of the validation. The
 attempts of one task share a ``run_id``, so the chain "answer, errors, new
-answer" can be rebuilt. The file is read back with ``read_call_log``, or with
-any JSONL tool (``polars.read_ndjson``, ``jq``).
+answer" can be rebuilt. A task that uses tools has two phases: the ``explore``
+calls, where the model asks for tools (``tool_calls``), then the ``answer``
+calls; ``attempt`` counts the calls within each phase. The file is read back
+with ``read_call_log``, or with any JSONL tool (``polars.read_ndjson``, ``jq``).
 """
 
 import threading
@@ -14,7 +16,7 @@ from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from dq_copilot.llm.client import Message
+from dq_copilot.llm.client import Message, ToolCall
 
 
 class CallOutcome(StrEnum):
@@ -23,6 +25,13 @@ class CallOutcome(StrEnum):
     VALID = "valid"  # the answer passed validation
     INVALID = "invalid"  # the model answered, validation found errors
     ERROR = "error"  # no usable answer: LlmError
+
+
+class CallPhase(StrEnum):
+    """Which part of a task a call belongs to."""
+
+    EXPLORE = "explore"  # the model may call tools to look at the data
+    ANSWER = "answer"  # the model writes the structured answer
 
 
 class LlmCallRecord(BaseModel):
@@ -34,6 +43,7 @@ class LlmCallRecord(BaseModel):
     run_id: str
     task: str
     prompt_id: str
+    phase: CallPhase = CallPhase.ANSWER
     model: str
     options: dict[str, float | int | bool]
     attempt: int
@@ -41,6 +51,7 @@ class LlmCallRecord(BaseModel):
     messages: list[Message]
     response: str | None = None
     thinking: str | None = None
+    tool_calls: list[ToolCall] = Field(default_factory=list)
     prompt_tokens: int | None = None
     output_tokens: int | None = None
     latency_s: float | None = None

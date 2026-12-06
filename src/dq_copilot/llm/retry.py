@@ -78,6 +78,11 @@ def describe_error(error: Mapping[str, Any], prefix: str) -> str:
     return f"{location}: {message}"
 
 
+def new_run_id() -> str:
+    """A new identifier for the calls of one task."""
+    return uuid.uuid4().hex
+
+
 def ask_with_retries[T](
     client: OllamaClient,
     prompt: Prompt,
@@ -86,15 +91,18 @@ def ask_with_retries[T](
     check: Callable[[str], Checked[T]],
     max_attempts: int,
     call_log: CallLog,
+    run_id: str | None = None,
 ) -> RetryResult[T]:
     """Call the model until ``check`` finds no errors or attempts run out.
 
-    Raises ``LlmError`` if a call fails: retrying would not change the outcome.
-    The failed call is still written to ``call_log``.
+    ``run_id`` joins these calls to earlier ones of the same task (the explore
+    phase); a new one is made if it is not given. Raises ``LlmError`` if a call
+    fails: retrying would not change the outcome. The failed call is still
+    written to ``call_log``.
     """
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1")
-    run_id = uuid.uuid4().hex
+    run_id = run_id or new_run_id()
     attempts: list[Attempt] = []
 
     def record(
