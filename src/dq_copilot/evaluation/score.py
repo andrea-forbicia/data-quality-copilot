@@ -5,8 +5,10 @@ of D34: recall on the corrupted dataset, false alarms on the source, validity,
 tokens and latency from the run's call log. A failed run has no rules, so it
 catches nothing; it is kept in the scores, not dropped.
 
-Output: ``scores.jsonl`` in the same folder, one line per run, and a summary
-table in the log.
+Output: ``scores.jsonl`` in the same folder, one line per run. The log shows a
+table per run and a table that groups the repetitions of each dataset, model and
+mode (D36): mean, standard deviation and range of the recall, mean false alarms,
+share of valid answers at the first attempt, tokens and latency.
 
 Usage: ``python -m dq_copilot.evaluation.score DIR``. It needs ``make inject``
 (the corrupted datasets and their errors) and the source datasets.
@@ -53,6 +55,8 @@ class RunScore(BaseModel):
     dataset: str
     model: str
     mode: Mode
+    # None in folders written before D36.
+    seed: int | None = None
     prompt_id: str
     error: str | None = None
     rules: int
@@ -91,6 +95,7 @@ def score_run(run: GeneratedRun, data: _Data, out: Path) -> RunScore:
         dataset=run.dataset,
         model=run.model,
         mode=run.mode,
+        seed=run.seed,
         prompt_id=run.prompt_id,
         error=run.error,
         rules=len(rule_set.rules),
@@ -123,6 +128,7 @@ def summary_table(scores: list[RunScore]) -> pl.DataFrame:
                 "dataset": s.dataset,
                 "model": s.model,
                 "mode": "tools" if s.mode == "propose_rules_agent" else "profile",
+                "seed": s.seed,
                 "rules": s.rules,
                 "recall": s.recall.recall,
                 "false_alarms": s.false_alarms.rate,
@@ -137,6 +143,30 @@ def summary_table(scores: list[RunScore]) -> pl.DataFrame:
     )
 
 
+def repetitions_table(scores: list[RunScore]) -> pl.DataFrame:
+    """One row per dataset, model and mode, over the repetitions (seeds).
+
+    The standard deviation is the sample one (``ddof=1``): null with a single
+    repetition. A failed run counts with recall 0, as in ``scores.jsonl``.
+    """
+    return (
+        summary_table(scores)
+        .group_by("dataset", "model", "mode", maintain_order=True)
+        .agg(
+            pl.len().alias("runs"),
+            pl.col("recall").mean().alias("recall_mean"),
+            pl.col("recall").std().alias("recall_std"),
+            pl.col("recall").min().alias("recall_min"),
+            pl.col("recall").max().alias("recall_max"),
+            pl.col("false_alarms").mean().alias("false_alarms_mean"),
+            pl.col("valid_1st").mean().alias("valid_1st_share"),
+            pl.col("tokens").mean().alias("tokens_mean"),
+            pl.col("latency_s").mean().alias("latency_s_mean"),
+            pl.col("latency_s").std().alias("latency_s_std"),
+        )
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -146,6 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     scores = score(args.out)
     with pl.Config(tbl_rows=-1, tbl_cols=-1, tbl_width_chars=200, float_precision=3):
         logger.info("%d runs scored:\n%s", len(scores), summary_table(scores))
+        logger.info("over the repetitions:\n%s", repetitions_table(scores))
     logger.info("scores written to %s", args.out / SCORES_FILE)
 
 

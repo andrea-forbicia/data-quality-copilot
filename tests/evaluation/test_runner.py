@@ -12,10 +12,16 @@ from dq_copilot.evaluation.generate import (
     EvalDataset,
     eval_datasets,
     generate,
+    read_manifest,
     read_runs,
 )
 from dq_copilot.evaluation.inject import ERRORS_SCHEMA
-from dq_copilot.evaluation.score import SCORES_FILE, score, summary_table
+from dq_copilot.evaluation.score import (
+    SCORES_FILE,
+    repetitions_table,
+    score,
+    summary_table,
+)
 from dq_copilot.llm.client import OllamaClient
 from dq_copilot.settings import Settings
 
@@ -89,7 +95,12 @@ def settings() -> Settings:
     return Settings(prompts_dir=PROMPTS, _env_file=None)
 
 
-def run_grid(dataset: EvalDataset, out: Path, fakes: dict[str, FakeOllama]) -> list:
+def run_grid(
+    dataset: EvalDataset,
+    out: Path,
+    fakes: dict[str, FakeOllama],
+    repeats: int = 1,
+) -> list:
     def make_client(s: Settings) -> OllamaClient:
         return OllamaClient(s, client=fakes[s.model])
 
@@ -99,6 +110,7 @@ def run_grid(dataset: EvalDataset, out: Path, fakes: dict[str, FakeOllama]) -> l
         ["propose_rules", "propose_rules_agent"],
         settings(),
         out,
+        repeats=repeats,
         make_client=make_client,
     )
 
@@ -136,6 +148,49 @@ def test_generate_then_score(dataset: EvalDataset, tmp_path: Path) -> None:
     assert down.calls is not None and not down.calls.valid
     assert len((out / SCORES_FILE).read_text().splitlines()) == 4
     assert summary_table(scores).height == 4
+
+
+def test_repetitions_use_the_seeds_that_follow_dq_seed(
+    dataset: EvalDataset, tmp_path: Path
+) -> None:
+    out = tmp_path / "results"
+    fake = FakeOllama()
+
+    runs = run_grid(dataset, out, {"good": fake}, repeats=3)
+
+    # Model, then repetition, then dataset and mode; the default seed is 1.
+    assert [(r.seed, r.mode) for r in runs] == [
+        (1, "propose_rules"),
+        (1, "propose_rules_agent"),
+        (2, "propose_rules"),
+        (2, "propose_rules_agent"),
+        (3, "propose_rules"),
+        (3, "propose_rules_agent"),
+    ]
+    assert read_manifest(out).seeds == [1, 2, 3]
+    # One load for the model, then every call sends the seed of its repetition.
+    assert sum(not c["messages"] for c in fake.calls) == 1
+    seeds = [c["options"]["seed"] for c in fake.calls if c["messages"]]
+    assert seeds == [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    # One call log per run, named after its seed.
+    assert (
+        out / runs[-1].calls
+    ).name == "people__good__propose_rules_agent__seed3.jsonl"
+    assert len({r.calls for r in runs}) == 6
+
+    table = repetitions_table(score(out))
+
+    assert table.height == 2
+    profile = table.row(0, named=True)
+    assert (profile["mode"], profile["runs"]) == ("profile", 3)
+    # The fake answers the same at every seed: no spread.
+    assert (profile["recall_mean"], profile["recall_std"]) == (1.0, 0.0)
+    assert profile["valid_1st_share"] == 1.0
+
+
+def test_repeats_must_be_positive(dataset: EvalDataset, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        run_grid(dataset, tmp_path / "results", {"good": FakeOllama()}, repeats=0)
 
 
 def test_a_model_that_cannot_load_is_skipped(
