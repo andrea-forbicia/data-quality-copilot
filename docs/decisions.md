@@ -614,3 +614,25 @@ Checked on the real files: the cells that differ from the source are exactly the
 - False alarms as 1 − precision on the flagged cells of the corrupted dataset: the classic metric, paired with recall for an F1, but it depends on the 1% injection rate, and a correct rule on a column with many pre-existing errors would look very poor. The number is hard to explain.
 
 **Checked on the hand-written `examples/rules/penguins.json` (not an LLM output, not a metric):** recall 15 of 25 injected cells (no rule on `species` nulls, and the `flipper_length_mm` range is missing), 5 duplicates apart; on the source, 1 false alarm out of 10 rules: `not_null` on `body_mass_g`, broken by the 2 rows that are null in the original data. That is exactly the upper-bound case described above.
+
+## D35 - Evaluation in two phases, models loaded before timing (2026-12-06, step 4.3)
+
+**Context:** step 4.3 runs the evaluation on the three datasets with injected errors (D33), with the three models of D4, with and without tool calling: 18 runs per repetition. The LLM calls are the slow and costly part (minutes per model on Online Retail); the metrics of D34 are cheap and may still change, in step 4.6 or after a bug. Latency is measured by the client as wall-clock time, and the first call to a model also loads it into GPU memory.
+
+**Decision:**
+- **Two phases.** `python -m dq_copilot.evaluation.generate --out DIR` makes the real calls and saves, in a new folder: `manifest.json` (time, grid, datasets, `DQ_` settings, SHA-256 of the injection config), one call log per run in `calls/`, and `runs.jsonl` with the valid rules or the error of each run. `python -m dq_copilot.evaluation.score DIR` reads that folder and writes `scores.jsonl`, with no LLM call. `make eval` runs both into a new `eval/results/<timestamp>/`; `make score EVAL_OUT=DIR` scores again.
+- **Two modes:** `propose_rules` (compact profile only) and `propose_rules_agent` (explore with tools, then answer). The model always sees the **corrupted** dataset; the source is used only for the false alarms.
+- **Model by model, loaded before timing.** The grid runs all the runs of a model before the next one. Before the first, `OllamaClient.load()` sends a chat request with no messages and the same options (a different `num_ctx` would load the model again), which Ollama treats as "load the model". The load is not in the call log. Ollama keeps a model loaded for 5 minutes after its last request, far longer than the gap between two runs.
+- **Failures are results.** A run that fails (`LlmError`) is saved with its error and scored with no rules: it catches nothing. Its calls still count in tokens and latency. A model that cannot be loaded is skipped with a warning. `runs.jsonl` is written after each run, so a crash keeps the finished runs, and `generate` refuses a folder that already has runs, so two evaluations never mix.
+- **One call log per run** rather than one per evaluation: a failed run has no `run_id` to join on (the `LlmError` does not carry it), and the file name already says which run it is.
+
+**Rationale:**
+- Generate-then-score is the usual structure of LLM evaluations: the expensive, non-deterministic part is done once and kept; the deterministic part can be repeated, reviewed and changed by anyone with the files. Step 4.5 needs the saved results anyway.
+- Loading before timing makes latency measure inference, which is what a user with a running server sees. It changes neither the client's `chat` nor the call log format, so the recordings of D26 and D31 stay valid.
+- Scoring a failed run as zero recall keeps the comparison honest: a model that often fails must not look better by being scored only on its good runs.
+
+**Rejected:**
+- One pass that calls the LLM and computes the metrics at once: simpler, but a change to a metric would mean asking all the models again.
+- Recording Ollama's `load_duration` in the call log and subtracting it: exact in any order and it also measures the cold start, but it changes `LlmCallRecord` and the client of phase 2 and invalidates the recordings, for a number the roadmap does not ask for.
+
+**Observed in the first full run (`eval/results/20261206T125100Z`, one repetition, not metrics):** the 18 runs took about 4 minutes of LLM and tool time; all 18 gave a valid answer at the first attempt. Scoring the folder again gave a byte-identical `scores.jsonl`. Recall went from 0 to 0.64. The two runs at 0 are real, not a scoring bug: `qwen3.5:9b` with tools on Online Retail proposed no rule on the four injected columns (only a `not_null` on `Country`, which cannot catch `"Narnia"`), and `llama3.1:8b` with tools on Penguins wrote ranges such as `-4200` to `42000` for `body_mass_g`, which look copied from the min and max of the corrupted profile, so they contain the injected values. This is the main lead for the prompt work of step 4.6.

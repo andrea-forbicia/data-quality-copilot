@@ -15,9 +15,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 4.2
-- **Next step:** 4.3
-- **Open notes:** none.
+- **Last completed step:** 4.3
+- **Next step:** 4.4
+- **Open notes:** `eval/results/20261206T125100Z/` (first full run) is not committed yet: step 4.5 decides what to keep in git.
 
 ## How to work with me
 
