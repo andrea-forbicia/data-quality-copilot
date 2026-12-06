@@ -32,11 +32,18 @@ class Settings(BaseSettings):
         "the model into GPU memory.",
     )
     temperature: float = Field(
-        default=0,
+        default=0.3,
         ge=0,
         le=2,
-        description="Sampling temperature; 0 makes the answers as repeatable as "
-        "possible.",
+        description="Sampling temperature: 0 always picks the most likely token; "
+        "higher values sample more freely (D36).",
+    )
+    seed: int = Field(
+        default=1,
+        ge=0,
+        description="Seed of the sampling: the same seed, prompt, model and "
+        "hardware give the same answer. The evaluation repeats each run with "
+        "the seeds that follow it (D36).",
     )
     think: bool = Field(
         default=False,

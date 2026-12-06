@@ -248,7 +248,8 @@ def test_every_attempt_is_logged() -> None:
     assert first.prompt_id == "propose_rules/v1"
     assert first.model == "qwen3.5:9b"
     assert first.options == {
-        "temperature": 0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": False,

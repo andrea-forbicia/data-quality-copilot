@@ -58,7 +58,12 @@ def test_chat_returns_text_tokens_and_latency() -> None:
             "format": None,
             "tools": None,
             "think": False,
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 4096},
+            "options": {
+                "temperature": 0.3,
+                "seed": 1,
+                "num_ctx": 8192,
+                "num_predict": 4096,
+            },
         }
     ]
     assert response.model == "gemma4:12b"
@@ -89,7 +94,9 @@ def test_chat_sends_tools_and_returns_tool_calls() -> None:
 
 def test_chat_sends_schema_and_generation_settings() -> None:
     fake = FakeOllama(answer('{"rules": []}'))
-    settings = Settings(temperature=0.5, think=True, num_ctx=4096, num_predict=100)
+    settings = Settings(
+        temperature=0.5, seed=7, think=True, num_ctx=4096, num_predict=100
+    )
     schema = {"type": "object", "properties": {"rules": {"type": "array"}}}
 
     OllamaClient(settings, client=fake).chat([], schema=schema)
@@ -97,7 +104,12 @@ def test_chat_sends_schema_and_generation_settings() -> None:
     (call,) = fake.calls
     assert call["format"] == schema
     assert call["think"] is True
-    assert call["options"] == {"temperature": 0.5, "num_ctx": 4096, "num_predict": 100}
+    assert call["options"] == {
+        "temperature": 0.5,
+        "seed": 7,
+        "num_ctx": 4096,
+        "num_predict": 100,
+    }
 
 
 def test_truncated_answer_is_an_error() -> None:
@@ -138,7 +150,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert str(settings.ollama_url) == "http://localhost:11434/"
     assert settings.model == "qwen3.5:9b"
     assert settings.request_timeout_s == 300
-    assert (settings.temperature, settings.think) == (0, False)
+    assert (settings.temperature, settings.seed, settings.think) == (0.3, 1, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
     assert settings.max_attempts == 3
     assert settings.llm_log_path == Path("logs/llm_calls.jsonl")

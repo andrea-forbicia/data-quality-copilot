@@ -80,6 +80,7 @@ class OllamaClient:
         self.think = settings.think
         self.options = {
             "temperature": settings.temperature,
+            "seed": settings.seed,
             "num_ctx": settings.num_ctx,
             "num_predict": settings.num_predict,
         }

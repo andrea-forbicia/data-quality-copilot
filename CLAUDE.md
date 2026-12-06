@@ -15,9 +15,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 4 - Evaluation and model comparison
-- **Last completed step:** 4.3
-- **Next step:** 4.4
-- **Open notes:** `eval/results/20261206T125100Z/` (first full run) is not committed yet: step 4.5 decides what to keep in git.
+- **Last completed step:** 4.4
+- **Next step:** 4.5
+- **Open notes:** `eval/results/20261206T125100Z/` (step 4.3, temperature 0) and `eval/results/20261206T131349Z/` (step 4.4, 5 seeds at temperature 0.3) are not committed yet: step 4.5 decides what to keep in git.
 
 ## How to work with me
 
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (DuckDB only to read DuckDB tables; fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline) | decided |
+| LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
@@ -111,7 +111,7 @@ Add a new type only after discussing it with me.
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
 - `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view, a schema or a tool; `--tasks` records only some tasks)
-- `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid
+- `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call
 - `make api`: run the API locally (not implemented yet, phase 5)
 - Single test: `uv run pytest tests/path/test_file.py::test_name`

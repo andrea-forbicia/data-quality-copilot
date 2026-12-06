@@ -118,6 +118,7 @@ def settings_of(recording: Recording) -> Settings:
     return Settings(
         model=recording.model,
         temperature=options["temperature"],
+        seed=options["seed"],
         think=options["think"],
         num_ctx=options["num_ctx"],
         num_predict=options["num_predict"],

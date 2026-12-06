@@ -723,14 +723,15 @@
   },
   "records": [
     {
-      "timestamp": "2026-12-06T11:36:20.360897Z",
-      "run_id": "fc2eaea6b0d7438dba2d79be95389ac9",
+      "timestamp": "2026-12-06T13:10:42.240378Z",
+      "run_id": "f106f6604bb447beabfe9bf1964aa997",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "explore",
       "model": "qwen3.5:9b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -809,7 +810,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"species\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":3,\"top_values\":[{\"value\":\"Adelie\",\"count\":152},{\"value\":\"Gentoo\",\"count\":124},{\"value\":\"Chinstrap\",\"count\":68}],\"examples\":[\"Adelie\",\"Gentoo\",\"Chinstrap\"]}",
-          "latency_s": 0.0007234730001073331
+          "latency_s": 0.0008842540009936783
         },
         {
           "call": {
@@ -820,7 +821,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"island\",\"type\":\"string\",\"null_pct\":0.0,\"distinct\":3,\"top_values\":[{\"value\":\"Biscoe\",\"count\":168},{\"value\":\"Dream\",\"count\":124},{\"value\":\"Torgersen\",\"count\":52}],\"examples\":[\"Torgersen\",\"Biscoe\",\"Dream\"]}",
-          "latency_s": 0.0005133450003995677
+          "latency_s": 0.0005278099997667596
         },
         {
           "call": {
@@ -831,7 +832,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"bill_length_mm\",\"type\":\"float\",\"null_pct\":0.58,\"distinct\":164,\"min\":32.1,\"max\":59.6,\"top_values\":[{\"value\":41.1,\"count\":7},{\"value\":45.2,\"count\":6},{\"value\":37.8,\"count\":5},{\"value\":39.6,\"count\":5},{\"value\":45.5,\"count\":5},{\"value\":46.2,\"count\":5},{\"value\":46.5,\"count\":5},{\"value\":50.0,\"count\":5},{\"value\":50.5,\"count\":5},{\"value\":36.0,\"count\":4},{\"value\":38.1,\"count\":4},{\"value\":39.7,\"count\":4},{\"value\":40.6,\"count\":4},{\"value\":40.9,\"count\":4},{\"value\":43.2,\"count\":4},{\"value\":46.4,\"count\":4},{\"value\":46.8,\"count\":4},{\"value\":47.5,\"count\":4},{\"value\":50.8,\"count\":4},{\"value\":51.3,\"count\":4}],\"examples\":[39.1,39.5,40.3,36.7,39.3,38.9,39.2,34.1,42.0,37.8]}",
-          "latency_s": 0.0005962499999441206
+          "latency_s": 0.0007782379998388933
         },
         {
           "call": {
@@ -842,7 +843,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"bill_depth_mm\",\"type\":\"float\",\"null_pct\":0.58,\"distinct\":80,\"min\":13.1,\"max\":21.5,\"top_values\":[{\"value\":17.0,\"count\":12},{\"value\":15.0,\"count\":10},{\"value\":17.9,\"count\":10},{\"value\":18.5,\"count\":10},{\"value\":18.6,\"count\":10},{\"value\":17.3,\"count\":9},{\"value\":17.8,\"count\":9},{\"value\":18.1,\"count\":9},{\"value\":18.9,\"count\":9},{\"value\":19.0,\"count\":9},{\"value\":14.5,\"count\":8},{\"value\":17.1,\"count\":8},{\"value\":18.8,\"count\":7},{\"value\":13.7,\"count\":6},{\"value\":14.2,\"count\":6},{\"value\":15.7,\"count\":6},{\"value\":16.1,\"count\":6},{\"value\":16.6,\"count\":6},{\"value\":17.2,\"count\":6},{\"value\":17.5,\"count\":6}],\"examples\":[18.7,17.4,18.0,19.3,20.6,17.8,19.6,18.1,20.2,17.1]}",
-          "latency_s": 0.0005124899998918409
+          "latency_s": 0.000634328000160167
         },
         {
           "call": {
@@ -853,7 +854,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"flipper_length_mm\",\"type\":\"integer\",\"null_pct\":0.58,\"distinct\":55,\"min\":172,\"max\":231,\"top_values\":[{\"value\":190,\"count\":22},{\"value\":195,\"count\":17},{\"value\":187,\"count\":16},{\"value\":193,\"count\":15},{\"value\":210,\"count\":14},{\"value\":191,\"count\":13},{\"value\":215,\"count\":12},{\"value\":196,\"count\":10},{\"value\":197,\"count\":10},{\"value\":185,\"count\":9},{\"value\":198,\"count\":8},{\"value\":208,\"count\":8},{\"value\":216,\"count\":8},{\"value\":220,\"count\":8},{\"value\":181,\"count\":7},{\"value\":184,\"count\":7},{\"value\":186,\"count\":7},{\"value\":189,\"count\":7},{\"value\":192,\"count\":7},{\"value\":212,\"count\":7}],\"examples\":[181,186,195,193,190,180,182,191,198,185]}",
-          "latency_s": 0.0004579409996949835
+          "latency_s": 0.0005239949987299042
         },
         {
           "call": {
@@ -864,7 +865,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"body_mass_g\",\"type\":\"integer\",\"null_pct\":0.58,\"distinct\":94,\"min\":2700,\"max\":6300,\"top_values\":[{\"value\":3800,\"count\":12},{\"value\":3700,\"count\":11},{\"value\":3900,\"count\":10},{\"value\":3950,\"count\":10},{\"value\":3550,\"count\":9},{\"value\":3400,\"count\":8},{\"value\":3450,\"count\":8},{\"value\":4300,\"count\":8},{\"value\":4400,\"count\":8},{\"value\":3500,\"count\":7},{\"value\":3600,\"count\":7},{\"value\":3300,\"count\":6},{\"value\":3650,\"count\":6},{\"value\":4050,\"count\":6},{\"value\":4150,\"count\":6},{\"value\":4700,\"count\":6},{\"value\":5000,\"count\":6},{\"value\":5550,\"count\":6},{\"value\":3200,\"count\":5},{\"value\":3250,\"count\":5}],\"examples\":[3750,3800,3250,3450,3650,3625,4675,3475,4250,3300]}",
-          "latency_s": 0.0004292530002203421
+          "latency_s": 0.0004751980013679713
         },
         {
           "call": {
@@ -875,7 +876,7 @@
           },
           "status": "ok",
           "content": "{\"name\":\"sex\",\"type\":\"string\",\"null_pct\":3.2,\"distinct\":2,\"top_values\":[{\"value\":\"male\",\"count\":168},{\"value\":\"female\",\"count\":165}],\"examples\":[\"male\",\"female\"]}",
-          "latency_s": 0.00036914300017087953
+          "latency_s": 0.00040338100006920286
         },
         {
           "call": {
@@ -886,24 +887,25 @@
           },
           "status": "ok",
           "content": "{\"name\":\"year\",\"type\":\"integer\",\"null_pct\":0.0,\"distinct\":3,\"min\":2007,\"max\":2009,\"top_values\":[{\"value\":2009,\"count\":120},{\"value\":2008,\"count\":114},{\"value\":2007,\"count\":110}],\"examples\":[2007,2008,2009]}",
-          "latency_s": 0.0003914420003638952
+          "latency_s": 0.0004408040003909264
         }
       ],
       "prompt_tokens": 3021,
       "output_tokens": 226,
-      "latency_s": 10.71811094199984,
+      "latency_s": 6.170092140000634,
       "outcome": "valid",
       "errors": []
     },
     {
-      "timestamp": "2026-12-06T11:36:29.182968Z",
-      "run_id": "fc2eaea6b0d7438dba2d79be95389ac9",
+      "timestamp": "2026-12-06T13:10:50.927126Z",
+      "run_id": "f106f6604bb447beabfe9bf1964aa997",
       "task": "propose_rules_agent",
       "prompt_id": "propose_rules_agent/v1",
       "phase": "answer",
       "model": "qwen3.5:9b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -1040,7 +1042,7 @@
       "tool_results": [],
       "prompt_tokens": 4098,
       "output_tokens": 318,
-      "latency_s": 8.82002771200041,
+      "latency_s": 8.685145986999487,
       "outcome": "valid",
       "errors": []
     }

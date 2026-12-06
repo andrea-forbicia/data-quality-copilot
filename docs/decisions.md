@@ -297,7 +297,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 **Decision:**
 - **The schema is derived from the models, unchanged.** `dq_copilot.llm.propose.rule_set_schema()` returns `RuleSet.model_json_schema()`. `propose_rules(client, prompt, profile_json)` fills the prompt, sends the schema, parses the answer with `RuleSet.model_validate_json` and returns a `Proposal` (prompt id, response, rules). A test checks that `rule` is the first property of every rule type.
 - **`rule` first in the models.** `BaseRule` declares `rule: str` as its first field and each rule type narrows it to its own `Literal`, so Pydantic keeps it in first position.
-- **Generation settings, not hard-coded:** `DQ_TEMPERATURE` (default 0), `DQ_THINK` (default false), `DQ_NUM_CTX` (default 8192), `DQ_NUM_PREDICT` (default 4096).
+- **Generation settings, not hard-coded:** `DQ_TEMPERATURE` (default 0, 0.3 since D36), `DQ_THINK` (default false), `DQ_NUM_CTX` (default 8192), `DQ_NUM_PREDICT` (default 4096).
 - **A truncated answer is an error.** If Ollama stops with `done_reason="length"`, the client raises `LlmError`: half a JSON object is not an answer.
 
 **Rationale:**
@@ -305,7 +305,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 - Reordering the models keeps a single source of truth: no code rewrites the schema, and rule files and reports also show `rule` first.
 - **Thinking off by default:** in the first try `gemma4:12b` with thinking spent the whole context on reasoning and returned empty content. Without thinking, answers are faster and use fewer tokens. It stays a setting, so phase 4 can measure the quality with and without it. `llama3.1:8b` accepts `think=false` and refuses `think=true` (an `LlmError`).
 - **Context and output limit:** Ollama's default context (4096 tokens) holds prompt *and* answer. With a ~2,000-token prompt, `gemma4:12b` was cut in the middle of the JSON. Without an output limit, `llama3.1:8b` once repeated rules until the 600 s timeout. 8192 tokens of context leave room for larger profiles, and a limit turns a loop into a fast error.
-- **Temperature 0:** answers as repeatable as possible, which helps evaluation and debugging.
+- **Temperature 0:** answers as repeatable as possible, which helps evaluation and debugging. *Changed by D36:* temperature 0.3 with a fixed seed keeps the repeatability and lets the evaluation measure the variability.
 
 **Rejected:**
 - Rewriting the schema in code to move `rule` first: the models stay untouched, but the schema would no longer be derived only from them, and the fix would hide in a transformation.
@@ -636,3 +636,29 @@ Checked on the real files: the cells that differ from the source are exactly the
 - Recording Ollama's `load_duration` in the call log and subtracting it: exact in any order and it also measures the cold start, but it changes `LlmCallRecord` and the client of phase 2 and invalidates the recordings, for a number the roadmap does not ask for.
 
 **Observed in the first full run (`eval/results/20261206T125100Z`, one repetition, not metrics):** the 18 runs took about 4 minutes of LLM and tool time; all 18 gave a valid answer at the first attempt. Scoring the folder again gave a byte-identical `scores.jsonl`. Recall went from 0 to 0.64. The two runs at 0 are real, not a scoring bug: `qwen3.5:9b` with tools on Online Retail proposed no rule on the four injected columns (only a `not_null` on `Country`, which cannot catch `"Narnia"`), and `llama3.1:8b` with tools on Penguins wrote ranges such as `-4200` to `42000` for `body_mass_g`, which look copied from the min and max of the corrupted profile, so they contain the injected values. This is the main lead for the prompt work of step 4.6.
+
+## D36 - Repetitions with a seed per repetition, temperature 0.3 for the whole system (2026-12-06, step 4.4)
+
+**Context:** step 4.4 repeats each run to account for the variability of the LLM. Until now the whole system ran at temperature 0 (D19): the model always picks the most likely token, so repeating a run gives the same answer or almost (only small numeric differences of the GPU), and the spread would say nothing about how robust the results are. A single run per dataset, model and mode cannot tell a real difference between two models from noise.
+
+**Decision:**
+- **One temperature for the whole system: 0.3** (`DQ_TEMPERATURE`, was 0), and a new **`DQ_SEED`** (default 1) sent to Ollama with every call. The seed fixes the random choices of the sampling, so the pipeline stays repeatable: same seed, prompt, model, Ollama version and hardware give the same answer. Every call log records the seed with the other generation options.
+- **Repetitions change only the seed.** `generate --repeats N` (default 5) runs the grid with the seeds `DQ_SEED`, `DQ_SEED + 1`, ..., `DQ_SEED + N - 1`: the first repetition is exactly the default configuration. The order is model, then repetition, then dataset and mode, so a crash keeps whole repetitions; each model is still loaded once (D35). The seed is in each run, in its call log name (`..._seed3.jsonl`) and in the manifest (`seeds`).
+- **Spread reported over the repetitions.** `score` keeps one line per run in `scores.jsonl` and logs a second table per dataset, model and mode: number of runs, recall mean, sample standard deviation, minimum and maximum, mean false alarm rate, share of valid answers at the first attempt, mean tokens, mean and standard deviation of the latency. A failed run counts with recall 0, as in D35.
+- **Old folders stay readable:** `seed` and `seeds` are optional, null for the runs written before D36 at temperature 0.
+- **The LLM recordings of the replay tests were taken again** (`make record`) with the new defaults, because the replay tests check that today's options equal the recorded ones.
+
+**Rationale:**
+- The evaluation measures **the system that is shipped**, with its own variability, not a different configuration: "the numbers describe the default configuration" is a claim that holds in an interview.
+- With a seed the variability is reproducible: anyone can run seed 3 again and get the same answer, so an odd result can be inspected instead of being lost.
+- 0.3 is a judgment value, not a measured one: the task is structured output, where correctness matters more than variety, so the temperature stays low and the share of valid answers at the first attempt (18 out of 18 at temperature 0) should stay high; it still gives the sampling real choices to make. Step 4.6 can revise it with the numbers.
+- 5 repetitions are the minimum to report a mean and a standard deviation that one sample does not dominate, and the range (min-max), more readable with few samples. About 20 minutes of LLM time for 90 runs, if the time per run stays near the first full run, so the grid can be run again after each prompt change in step 4.6. With 5 samples the spread is a rough estimate: small differences between models will be reported as not distinguishable.
+
+**Rejected:**
+- Temperature 0 and N plain repetitions: measures exactly the old system, but the spread would be close to zero and say nothing about robustness.
+- Temperature > 0 for the evaluation only, the pipeline at 0: the pipeline does not change, but the numbers would describe a configuration nobody uses, and two temperatures must be kept in line.
+- Ollama's default temperature, 0.8: the factory behavior of the models and more visible differences, but high for structured output (more invalid answers, retries and latency) and a larger spread that would need more repetitions.
+- 10 repetitions: steadier estimates, but about 40 minutes per grid at every measurement of step 4.6, for a spread that at temperature 0.3 is probably small.
+
+**Observed in the first run with repetitions (`eval/results/20261206T131349Z`, 5 seeds, not yet the metrics of step 4.5):** the 90 runs took about 20 minutes, as estimated; all 90 gave a valid answer at the first attempt, so temperature 0.3 did not hurt validity. The spread is not small: the standard deviation of the recall goes from 0 (`gemma4:12b` without tools on Penguins and on Online Retail, the same rules at every seed) to 0.25 (`llama3.1:8b` without tools on Penguins, recall from 0.20 to 0.88). A single run, as in step 4.3, could therefore rank two models the wrong way. `gemma4:12b` is the most stable model. With tool calling the mean recall is higher in only 2 of the 9 combinations of dataset and model (Adult with `gemma4:12b` and with `llama3.1:8b`); this and the ranges copied from the corrupted profile (D35) are the leads for step 4.6.
+

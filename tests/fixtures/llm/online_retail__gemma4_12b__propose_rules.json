@@ -632,15 +632,19 @@
     "title": "RuleSet",
     "type": "object"
   },
+  "tools_sent": null,
+  "limits": null,
   "records": [
     {
-      "timestamp": "2026-12-02T19:39:17.917024Z",
-      "run_id": "6fb66903cb9f4889beeb9b689726c652",
+      "timestamp": "2026-12-06T13:12:46.571128Z",
+      "run_id": "b4645312d8534e3aa2b2e0ba8d1235d5",
       "task": "propose_rules",
       "prompt_id": "propose_rules/v1",
+      "phase": "answer",
       "model": "gemma4:12b",
       "options": {
-        "temperature": 0.0,
+        "temperature": 0.3,
+        "seed": 1,
         "num_ctx": 8192,
         "num_predict": 4096,
         "think": false
@@ -659,9 +663,11 @@
       ],
       "response": "{\n  \"rules\": [\n    {\n      \"rule\": \"unique\",\n      \"column\": \"InvoiceNo\"\n    },\n    {\n      \"rule\": \"not_null\",\n      \"column\": \"Description\",\n      \"max_null_pct\": 10\n    },\n    {\n      \"rule\": \"range\",\n      \"column\": \"Quantity\",\n      \"min\": 1\n    },\n    {\n      \"rule\": \"range\",\n      \"column\": \"UnitPrice\",\n      \"min\": 0\n    },\n    {\n      \"rule\": \"not_null\",\n      \"column\": \"CustomerID\",\n      \"max_null_pct\": 25\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"InvoiceNo\",\n      \"expected\": \"string\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"StockCode\",\n      \"expected\": \"string\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"Description\",\n      \"expected\": \"string\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"Quantity\",\n      \"expected\": \"integer\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"InvoiceDate\",\n      \"expected\": \"datetime\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"UnitPrice\",\n      \"expected\": \"float\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"CustomerID\",\n      \"expected\": \"integer\"\n    },\n    {\n      \"rule\": \"type\",\n      \"column\": \"Country\",\n      \"expected\": \"string\"\n    }\n  ]\n}",
       "thinking": null,
+      "tool_calls": [],
+      "tool_results": [],
       "prompt_tokens": 2470,
       "output_tokens": 409,
-      "latency_s": 16.252304525,
+      "latency_s": 9.126047923000442,
       "outcome": "valid",
       "errors": []
     }
