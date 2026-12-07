@@ -825,3 +825,5 @@ Checked on the real files: the cells that differ from the source are exactly the
 - A bind mount of the host's model folder: no download and no second copy, but it depends on a path and an installation that exist only on one machine, the files belong to another user, and two Ollama servers would write the same folder.
 
 **Known limit:** the native Ollama and the container share the 16 GB of VRAM. The native one unloads its model after 5 minutes without requests; stop it (`sudo systemctl stop ollama`) while the Compose services run.
+
+**Checked by hand** with `make compose-up-gpu` on the development machine: the API image is 467 MB; Ollama in the container finds the RTX 4060 Ti and runs `qwen3.5:9b` 100% on the GPU; `/health`, `/profile`, `/suggest-rules` and `/check` with `explain=true` answer 200 on Penguins, and the LLM calls are appended to `logs/llm_calls.jsonl` on the host. The first start took 31 minutes, almost all of it downloading the Ollama image and the model.

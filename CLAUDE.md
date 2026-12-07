@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 5 - API, Docker and documentation
-- **Last completed step:** 5.2
-- **Next step:** 5.3
+- **Last completed step:** 5.3
+- **Next step:** 5.4
 - **Open notes:** none.
 
 ## How to work with me
@@ -114,6 +114,7 @@ Add a new type only after discussing it with me.
 - `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call; writes `scores.jsonl` and the tables of `summary.md` in the folder
 - `make api`: run the API locally on `API_HOST`:`API_PORT` (default 127.0.0.1:8000), docs at `/docs`; endpoints `/health`, `/profile`, `/suggest-rules`, `/check`
+- `make compose-up-gpu` / `make compose-up`: build and start the API and Ollama in Docker Compose, Ollama on the NVIDIA GPU or on the CPU; the first run pulls `DQ_MODEL` into the `ollama_models` volume. `make compose-down` stops them and keeps the volume
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
 
 ## Repository layout
