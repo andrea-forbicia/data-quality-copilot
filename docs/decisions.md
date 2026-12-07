@@ -888,11 +888,12 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Context:** step 5.6 asks for a sample report in the README. It can come from the hand-written rule file `examples/rules/penguins.json` or from rules proposed by the LLM; in both cases the explanations come from a real `--explain` run.
 
-**Decision:** the rules are proposed by `qwen3.5:9b` through `/suggest-rules` on Penguins (profile mode), saved to `examples/rules/penguins_llm.json`, then run with `python -m dq_copilot.report --explain`. The full report is committed under `examples/reports/`, and the README shows an excerpt.
+**Decision:** the rules are proposed by `qwen3.5:9b` through `/suggest-rules` on the source Penguins dataset (profile mode) and saved to `examples/rules/penguins_llm.json`. They are then run with `python -m dq_copilot.report --explain` on the copy of Penguins with injected errors (`eval/data/penguins/penguins.parquet`, written by `make inject`), presented as a new batch of data. The full report is committed under `examples/reports/`, and the README shows an excerpt.
 
 **Rationale:**
 - It shows the whole flow, profile → proposed rules → report → explanations, which is the point of the project; hand-written rules would show only the rule engine and the explanations.
 - Saving the proposed rules makes the report reproducible without asking the model again: `report` on the same rule file gives the same violations.
+- The rules run on a different batch from the one they were proposed on, which is how they are meant to be used: learned from data known to be good, checked on the data that arrives next. On the source dataset itself every proposed rule passes, because the model takes the ranges and the allowed values from the profile of that same data, so the report would have nothing to explain.
 - A false alarm among the proposed rules is shown as it is: it matches the false alarm rate reported in `docs/metrics.md`.
 
 **Rejected:**
