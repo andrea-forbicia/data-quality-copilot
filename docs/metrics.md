@@ -1,6 +1,6 @@
 # Metrics
 
-Real measured numbers only. Every number below comes from a folder in `eval/results/`, committed with its call logs: `make score EVAL_OUT=<folder>` computes it again from the files, with no LLM call, and writes the same tables to `summary.md` in the folder.
+Real measured numbers only. Every evaluation number below comes from a folder in `eval/results/`, committed with its call logs: `make score EVAL_OUT=<folder>` computes it again from the files, with no LLM call, and writes the same tables to `summary.md` in the folder.
 
 ## Setup of the rule proposal evaluations
 
@@ -135,3 +135,14 @@ Source: [`eval/results/20261206T125100Z`](../eval/results/20261206T125100Z/summa
 | `gemma4:12b` | tools | 0.43 | 0.09 | 100% | 18,680 | 19.1 |
 | `llama3.1:8b` | profile | 0.33 | 0.18 | 100% | 2,519 | 7.9 |
 | `llama3.1:8b` | tools | 0.23 | 0.16 | 100% | 5,744 | 8.1 |
+
+## Test coverage (step 5.4)
+
+Measured with `make coverage` (pytest-cov 7.1.0, branch coverage, D45) on 2026-12-07: 394 unit tests, no LLM call. The percentage counts statements and branches together.
+
+| Scope | Statements | Branches | Coverage |
+| --- | --- | --- | --- |
+| `dq_copilot.api` | 153 | 30 | 100% |
+| Whole package | 1996 | 362 | 94% |
+
+Before step 5.4 the API was at 93% (27 tests). Most of what stays uncovered is code that runs only against Ollama or the network, which unit tests never call: the `main` functions of `make record` (`llm/recording.py`, 44%), `make eval` and `make data`.

@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 5 - API, Docker and documentation
-- **Last completed step:** 5.3
-- **Next step:** 5.4
+- **Last completed step:** 5.4
+- **Next step:** 5.5
 - **Open notes:** none.
 
 ## How to work with me
@@ -69,7 +69,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Validation | Pydantic 2.14.4 | decided |
 | API | FastAPI 0.165.2, uvicorn 0.55.0, python-multipart 0.0.34 | decided |
 | Container | Docker, Docker Compose | decided |
-| Tests | pytest 9.2.0; httpx2 2.18.1 for FastAPI's TestClient | decided |
+| Tests | pytest 9.2.0; httpx2 2.18.1 for FastAPI's TestClient; pytest-cov 7.1.0 (branch coverage) | decided |
 | Code quality | ruff 0.17.6 (lint), black 26.10.1 (format), pre-commit 4.7.0 | decided |
 | CI | GitHub Actions | decided |
 
@@ -110,6 +110,7 @@ Add a new type only after discussing it with me.
 - `uv run python -m dq_copilot.report DATASET RULES [--null-values NA] [--format markdown|json] [--out PATH] [--explain]`: run a rule file and write the violations report; `--explain` adds the LLM's explanation of every failed rule (real Ollama call)
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
+- `make coverage`: unit tests with branch coverage and the missing lines (no threshold)
 - `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view, a schema or a tool; `--tasks` records only some tasks)
 - `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call; writes `scores.jsonl` and the tables of `summary.md` in the folder
