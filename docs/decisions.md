@@ -827,3 +827,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 **Known limit:** the native Ollama and the container share the 16 GB of VRAM. The native one unloads its model after 5 minutes without requests; stop it (`sudo systemctl stop ollama`) while the Compose services run.
 
 **Checked by hand** with `make compose-up-gpu` on the development machine: the API image is 467 MB; Ollama in the container finds the RTX 4060 Ti and runs `qwen3.5:9b` 100% on the GPU; `/health`, `/profile`, `/suggest-rules` and `/check` with `explain=true` answer 200 on Penguins, and the LLM calls are appended to `logs/llm_calls.jsonl` on the host. The first start took 31 minutes, almost all of it downloading the Ollama image and the model.
+
+## D45 - Branch coverage with pytest-cov, as a tool and not a gate (2026-12-07, step 5.4)
+
+**Context:** step 5.4 asks for API tests with pytest and TestClient. Steps 5.1 and 5.2 had already written 27 of them, so the work was to find what they missed. Reading the code finds the behaviours one thinks of; it does not show a branch nobody noticed.
+
+**Decision:** `pytest-cov` 7.1.0 as a development dependency, with branch coverage on the `dq_copilot` package (`[tool.coverage.run]` in `pyproject.toml`) and a `make coverage` target that prints the missing lines. No minimum threshold: `make test` does not fail on the percentage. The measured numbers go in `docs/metrics.md`.
+
+**Rationale:**
+- Measured gaps instead of guessed ones: on the API it showed a branch no test took (a Parquet file with no columns) and the paths of the size limit middleware that FastAPI never reaches, besides the behaviours found by reading the code.
+- Branch coverage, not only line coverage: an `if` without an `else` is covered by one test, but only one of its two ways is checked.
+- No gate, because coverage says which lines ran, not whether the assertions are good: a threshold invites tests written for the number. The tests were written from behaviours (status, body, calls made to the fake LLM), and coverage only pointed at where to look.
+
+**Rejected:**
+- No tool, only the list of cases from reading the code: no dependency, but a branch that was not noticed stays untested and there is no number to show.

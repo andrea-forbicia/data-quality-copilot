@@ -29,6 +29,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2).
 make setup   # create .venv, install dependencies and git hooks
 make lint    # ruff + black checks
 make test    # unit tests
+make coverage  # unit tests with branch coverage, line by line
 ```
 
 Run `make` to list all targets.
