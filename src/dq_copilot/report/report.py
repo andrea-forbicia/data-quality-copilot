@@ -62,6 +62,8 @@ class Report(BaseModel):
     results: list[RuleResult]
     # None: no explanation was asked for; []: asked, but none is available.
     explanations: list[RuleExplanation] | None = None
+    # Why the explanations that were asked for are missing (D40).
+    explanation_error: str | None = None
 
 
 def build_report(dataset: str, df: pl.DataFrame, results: list[RuleResult]) -> Report:
@@ -172,6 +174,13 @@ def _one_line(text: str) -> str:
 
 
 def _explanations(report: Report) -> list[str]:
+    if report.explanation_error:
+        return [
+            "",
+            "## Explanations",
+            "",
+            f"_Not available: {_one_line(report.explanation_error)}_",
+        ]
     if not report.explanations:
         return []
     lines = [

@@ -5,7 +5,8 @@ Usage: ``python -m dq_copilot.report DATASET RULES [--null-values NA ...]
 
 With ``--explain`` the LLM set in the ``DQ_`` settings explains every failed
 rule, and every call is written to the call log. If the LLM cannot be reached,
-the report is still written, without explanations, and the exit status is 1.
+the report is still written, with the reason in ``explanation_error`` instead of
+the explanations, and the exit status is 1.
 """
 
 import argparse
@@ -61,6 +62,9 @@ def main(argv: list[str] | None = None) -> None:
             # The rule results are still worth writing; the exit status says
             # that the explanations are missing.
             logger.error("no explanations: %s", error)
+            report = report.model_copy(
+                update={"explanations": [], "explanation_error": str(error)}
+            )
             status = 1
     if args.format == "json":
         text = report.model_dump_json(indent=2) + "\n"

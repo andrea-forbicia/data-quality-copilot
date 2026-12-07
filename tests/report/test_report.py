@@ -160,6 +160,16 @@ def test_markdown_explanations_section() -> None:
     assert "- **Suggestion:** Check cancellations with a separate rule." in text
 
 
+def test_markdown_says_why_explanations_are_missing() -> None:
+    report = make_report().model_copy(
+        update={"explanations": [], "explanation_error": "Ollama\nis down"}
+    )
+
+    text = to_markdown(report)
+
+    assert "## Explanations\n\n_Not available: Ollama is down_" in text
+
+
 def test_markdown_without_explanations_has_no_section() -> None:
     assert "## Explanations" not in to_markdown(make_report())
     empty = make_report().model_copy(update={"explanations": []})
@@ -235,6 +245,7 @@ def test_command_writes_the_report_when_the_llm_fails(
     assert exit_info.value.code == 1
     data = json.loads(out.read_text())
     assert data["summary"]["failed"] == 1
-    assert data["explanations"] is None
+    assert data["explanations"] == []
+    assert "Failed to connect to Ollama" in data["explanation_error"]
     (record,) = read_call_log(log_path)
     assert record.outcome == "error"
