@@ -806,3 +806,22 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - One file with the GPU always reserved: one file and a short command, but Compose refuses to start on a machine without an NVIDIA GPU and the Container Toolkit.
+
+## D44 - Models of the Ollama container: a named volume filled by a one-shot pull service (2026-12-07, step 5.3)
+
+**Context:** the Ollama container starts with no models. On the development machine a native Ollama already holds the three models of the project (19 GB in `/usr/share/ollama/.ollama/models`, owned by the `ollama` user) and listens on `127.0.0.1:11434`.
+
+**Decision:**
+- The models of the container live in a named volume, `ollama_models`, so they survive when the containers are removed and recreated.
+- A one-shot service, `ollama-pull`, runs `ollama pull` for `DQ_MODEL` against the `ollama` service and exits. The API starts only after it has completed successfully (`depends_on` with `condition: service_completed_successfully`). When the model is already in the volume the pull only checks it and ends at once.
+- The port of the Ollama container is not published on the host: the API reaches it on the Compose network as `http://ollama:11434`, so it does not clash with a native Ollama on port 11434.
+
+**Rationale:**
+- Self-contained and the same on every machine: whoever clones the repository needs only Docker, not an Ollama installed on the host.
+- The model to pull comes from the same `DQ_MODEL` setting the API uses, so the two cannot disagree.
+- The download happens once (6.6 GB for the default `qwen3.5:9b`); disk space is not a constraint on the development machine.
+
+**Rejected:**
+- A bind mount of the host's model folder: no download and no second copy, but it depends on a path and an installation that exist only on one machine, the files belong to another user, and two Ollama servers would write the same folder.
+
+**Known limit:** the native Ollama and the container share the 16 GB of VRAM. The native one unloads its model after 5 minutes without requests; stop it (`sudo systemctl stop ollama`) while the Compose services run.
