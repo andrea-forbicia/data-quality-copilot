@@ -1,10 +1,12 @@
 """Tests for the body size limit, with and without a Content-Length header."""
 
+import asyncio
 from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
 from dq_copilot.api.upload_limit import UploadLimitMiddleware
 
@@ -100,3 +102,88 @@ def test_a_streamed_upload_over_the_limit_never_reaches_the_endpoint() -> None:
 def test_the_limit_must_be_positive() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         UploadLimitMiddleware(FastAPI(), max_bytes=0)
+
+
+# The middleware called as a plain ASGI app, for the paths FastAPI never takes.
+
+
+def call(
+    app: object, scope: Scope, messages: list[Message], max_bytes: int = LIMIT
+) -> list[Message]:
+    """Run the middleware around ``app`` on one request; return what it sent."""
+    sent: list[Message] = []
+    queue = list(messages)
+
+    async def receive() -> Message:
+        return queue.pop(0)
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    asyncio.run(UploadLimitMiddleware(app, max_bytes)(scope, receive, send))
+    return sent
+
+
+HTTP = {"type": "http", "method": "POST", "path": "/", "headers": []}
+
+
+async def read_body(scope: Scope, receive: Receive, send: Send) -> None:
+    """A raw ASGI app that reads the whole body itself, with no FastAPI around it."""
+    while (await receive()).get("more_body", False):
+        pass
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b"ok"})
+
+
+def test_a_scope_that_is_not_http_passes_through() -> None:
+    seen: list[str] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        seen.append(scope["type"])
+
+    call(app, {"type": "lifespan"}, [])
+
+    assert seen == ["lifespan"]
+
+
+def test_a_disconnect_message_is_not_counted() -> None:
+    received: list[Message] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        received.append(await receive())
+
+    call(app, HTTP, [{"type": "http.disconnect"}])
+
+    assert received == [{"type": "http.disconnect"}]
+
+
+def test_a_raw_app_that_reads_too_much_gets_413_from_the_middleware() -> None:
+    body = {"type": "http.request", "body": b"x" * 60, "more_body": True}
+
+    sent = call(read_body, HTTP, [body, body])
+
+    assert sent[0]["status"] == 413
+    assert (b"connection", b"close") in sent[0]["headers"]
+
+
+def test_a_413_after_the_response_started_is_raised_again() -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await receive()
+
+    body = {"type": "http.request", "body": b"x" * (LIMIT + 1)}
+
+    with pytest.raises(HTTPException) as error:
+        call(app, HTTP, [body])
+
+    assert error.value.status_code == 413
+
+
+def test_another_http_exception_is_raised_again() -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        raise HTTPException(404)
+
+    with pytest.raises(HTTPException) as error:
+        call(app, HTTP, [])
+
+    assert error.value.status_code == 404

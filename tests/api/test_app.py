@@ -303,3 +303,171 @@ def test_an_llm_failure_in_check_keeps_the_rule_results(settings: Settings) -> N
     assert report["summary"]["failed"] == 2
     assert report["explanations"] == []
     assert "Failed to connect" in report["explanation_error"]
+
+
+# Behaviours not covered by the tests above (step 5.4)
+
+
+def test_the_openapi_schema_lists_the_four_endpoints(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    paths = client.get("/openapi.json").json()["paths"]
+
+    assert set(paths) == {"/health", "/profile", "/suggest-rules", "/check"}
+    assert set(paths["/check"]) == {"post"}
+
+
+@pytest.mark.parametrize(
+    ("path", "files", "missing"),
+    [
+        ("/profile", {}, "file"),
+        ("/suggest-rules", {}, "file"),
+        ("/check", rule_file(), "file"),
+        ("/check", dataset(), "rules"),
+    ],
+)
+def test_a_missing_upload_gets_422(
+    settings: Settings, path: str, files: dict, missing: str
+) -> None:
+    fake = FakeOllama(RULES)
+    client = client_for(settings, fake)
+
+    # A placeholder form field, so the request is still multipart.
+    response = client.post(path, files=files or None, data={"null_values": "NA"})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert (error["type"], error["loc"]) == ("missing", ["body", missing])
+    assert fake.calls == []
+
+
+def test_an_upper_case_extension_is_accepted(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset("PEOPLE.CSV"))
+
+    assert response.status_code == 200
+    assert response.json()["row_count"] == 3
+
+
+def test_a_csv_with_only_the_header_is_profiled(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset(content=b"age,country\n"))
+
+    assert response.status_code == 200
+    profile = response.json()
+    assert profile["row_count"] == 0
+    assert [c["name"] for c in profile["columns"]] == ["age", "country"]
+
+
+def test_a_parquet_file_with_no_columns_gets_422(settings: Settings) -> None:
+    buffer = io.BytesIO()
+    pl.DataFrame().write_parquet(buffer)
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset("none.parquet", buffer.getvalue()))
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "none.parquet: the file has no columns"}
+
+
+def test_null_values_can_be_repeated(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+    content = b"age,country\n30,Italy\n41,NA\n-5,n/a\n"
+
+    response = client.post(
+        "/profile",
+        files=dataset(content=content),
+        data={"null_values": ["NA", "n/a"]},
+    )
+
+    assert response.status_code == 200
+    country = next(c for c in response.json()["columns"] if c["name"] == "country")
+    assert country["null_count"] == 2
+
+
+def test_suggest_rules_does_not_call_the_llm_for_an_unsupported_file(
+    settings: Settings,
+) -> None:
+    fake = FakeOllama(RULES)
+    client = client_for(settings, fake)
+
+    response = client.post("/suggest-rules", files=dataset("people.txt"))
+
+    assert response.status_code == 415
+    assert fake.calls == []
+
+
+def test_suggest_rules_reports_the_rules_it_rejected(settings: Settings) -> None:
+    # The fake repeats the same answer, so the invalid rule survives every retry.
+    answer = {
+        "rules": [
+            {"rule": "range", "column": "age", "min": 0, "max": 120},
+            {"rule": "not_null", "column": "height"},
+        ]
+    }
+    fake = FakeOllama(answer)
+    client = client_for(settings, fake)
+
+    response = client.post("/suggest-rules", files=dataset())
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [r["column"] for r in body["rules"]["rules"]] == ["age"]
+    (rejected,) = body["rejected"]
+    assert rejected.startswith("rules[1]") and "height" in rejected
+    assert len(fake.calls) == settings.max_attempts
+
+
+def test_check_with_explain_and_no_failed_rule_does_not_call_the_llm(
+    settings: Settings,
+) -> None:
+    fake = FakeOllama(EXPLANATIONS)
+    client = client_for(settings, fake)
+    rules = {"rules": [{"rule": "not_null", "column": "age"}]}
+
+    response = client.post(
+        "/check", files={**dataset(), **rule_file(rules)}, data={"explain": "true"}
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["summary"] == {"rules": 1, "passed": 1, "failed": 0, "errors": 0}
+    assert report["explanations"] == []
+    assert fake.calls == []
+
+
+def test_check_reports_a_rule_on_a_missing_column_as_an_error(
+    settings: Settings,
+) -> None:
+    client = client_for(settings, FakeOllama(EXPLANATIONS))
+    rules = {
+        "rules": [
+            {"rule": "not_null", "column": "height"},
+            {"rule": "not_null", "column": "age"},
+        ]
+    }
+
+    response = client.post("/check", files={**dataset(), **rule_file(rules)})
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["summary"] == {"rules": 2, "passed": 1, "failed": 0, "errors": 1}
+    assert [r["outcome"] for r in report["results"]] == ["error", "passed"]
+    assert "height" in report["results"][0]["message"]
+
+
+def test_a_rule_with_a_missing_field_gets_422_with_the_location(
+    settings: Settings,
+) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+    rules = {"rules": [{"rule": "not_null"}]}
+
+    response = client.post("/check", files={**dataset(), **rule_file(rules)})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == "missing"
+    assert error["loc"][:4] == ["body", "rules", "rules", 0]
+    assert error["loc"][-1] == "column"
