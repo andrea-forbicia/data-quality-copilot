@@ -36,7 +36,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import polars as pl
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -48,13 +48,9 @@ from dq_copilot.evaluation.inject import (
     config_sha256,
     load_config,
 )
-from dq_copilot.llm.agent import ExploreLimits, propose_rules_with_tools
 from dq_copilot.llm.call_log import CallLog
 from dq_copilot.llm.client import LlmError, OllamaClient
-from dq_copilot.llm.prompts import load_prompt
-from dq_copilot.llm.propose import Proposal, propose_rules
-from dq_copilot.profiling.llm_view import to_llm_view
-from dq_copilot.profiling.profile import profile_dataframe
+from dq_copilot.llm.suggest import MODES, Mode, prompt_id, suggest_rules
 from dq_copilot.rules.models import RuleSet
 from dq_copilot.settings import Settings
 
@@ -65,9 +61,6 @@ DEFAULT_REPEATS = 5
 MANIFEST_FILE = "manifest.json"
 RUNS_FILE = "runs.jsonl"
 CALLS_DIR = "calls"
-
-Mode = Literal["propose_rules", "propose_rules_agent"]
-MODES: list[Mode] = ["propose_rules", "propose_rules_agent"]
 
 
 class EvalDataset(BaseModel):
@@ -137,33 +130,6 @@ def run_name(dataset: str, model: str, mode: Mode, seed: int) -> str:
     return f"{dataset}__{model.replace(':', '_')}__{mode}__seed{seed}"
 
 
-def _propose(
-    client: OllamaClient,
-    settings: Settings,
-    mode: Mode,
-    df: pl.DataFrame,
-    call_log: CallLog,
-) -> Proposal:
-    if mode == "propose_rules_agent":
-        prompt = load_prompt(settings.prompts_dir, mode, settings.agent_prompt_version)
-        limits = ExploreLimits.from_settings(settings)
-        return propose_rules_with_tools(
-            client, prompt, df, limits, settings.max_attempts, call_log
-        )
-    prompt = load_prompt(settings.prompts_dir, mode, settings.rules_prompt_version)
-    profile = to_llm_view(profile_dataframe(df))
-    return propose_rules(client, prompt, profile, settings.max_attempts, call_log)
-
-
-def _prompt_id(settings: Settings, mode: Mode) -> str:
-    version = (
-        settings.agent_prompt_version
-        if mode == "propose_rules_agent"
-        else settings.rules_prompt_version
-    )
-    return f"{mode}/{version}"
-
-
 def _run(
     client: OllamaClient,
     settings: Settings,
@@ -180,11 +146,11 @@ def _run(
         "model": settings.model,
         "mode": mode,
         "seed": settings.seed,
-        "prompt_id": _prompt_id(settings, mode),
+        "prompt_id": prompt_id(settings, mode),
         "calls": calls,
     }
     try:
-        proposal = _propose(
+        proposal = suggest_rules(
             client, settings, mode, frames[dataset.name], CallLog(out / calls)
         )
     except LlmError as error:
