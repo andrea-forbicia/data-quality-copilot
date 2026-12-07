@@ -912,3 +912,37 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - The v2 table and the v1 to v2 comparison table: it shows the whole improvement loop, but two wide tables lengthen the README and dilute its first reading.
+
+## D51 - Demo recorded in the terminal with VHS, from a versioned script (2026-12-07, step 5.7)
+
+**Context:** step 5.7 asks for a demo GIF or a short video, so that a reader of the README sees the project work in a few seconds without installing anything. The project has no graphical interface: it is a command line and an HTTP API, whose generated documentation (Swagger UI at `/docs`) is the only page in a browser.
+
+**Decision:** a terminal demo recorded with [VHS](https://github.com/charmbracelet/vhs): a `.tape` file in the repository lists the commands to type and the pauses, and `vhs` renders it to a GIF shown in the README. VHS and its dependencies (`ttyd`, `ffmpeg`) are installed in WSL2 with apt, from Charm's repository as the VHS README describes, and `jq` with them for the demo commands.
+
+**Rationale:**
+- Reproducible and versioned like the code: the script is reviewed in a pull request, and after a change the GIF is rendered again with one command instead of being recorded again by hand.
+- It shows the same flow as the quick start of the README, in the interface the project actually has.
+- A mistyped command cannot spoil a take: VHS types exactly what the script says.
+
+**Rejected:**
+- The official VHS Docker image, extended with `curl` and `jq` and run by a `make demo` target: nothing installed in WSL2 and the VHS version pinned, but a Dockerfile, a target and a 2.1 GB image only for the demo, which could show the API calls and not the command line.
+- A screen recording of Swagger UI in the browser (ScreenToGif on Windows): more visual and nothing to install in WSL2, but every change means recording again by hand, the long JSON answers have to be scrolled, and the Markdown report is not rendered.
+
+## D52 - Demo script: rules from the API, report from the command line, LLM waits cut (2026-12-07, step 5.7)
+
+**Context:** the demo of D51 needs a script. Rules can be proposed only through the API (`/suggest-rules`): the command line has no command for it. The report can come from `/check`, which answers in JSON, or from `python -m dq_copilot.report`, which writes Markdown. Each LLM call takes 15 to 20 seconds on the development machine, too long to watch in a GIF.
+
+**Decision:** the same flow as the sample report of the README (D49), in three commands:
+1. `curl` to `/suggest-rules` on the source Penguins dataset, the `rules` object kept with `jq` and printed one rule per line;
+2. `python -m dq_copilot.report` with `--explain` on the batch with injected errors, written to a Markdown file;
+3. `less` on the report, paged to show the rules table and the explanations.
+
+The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): the command is typed on screen and its result appears at once. The report command prints the measured time of its LLM call, so the cut does not hide how long it takes.
+
+**Rationale:**
+- The Markdown report is the most readable result to show; the API still appears in the first command, as in the quick start.
+- Paging with `less` shows the top of the report (summary and rules table) and its end (explanations); printed whole, the report would scroll past the table.
+- A GIF of a minute of waiting would not be watched; cutting the waits keeps it short, and the timing line keeps it honest.
+
+**Rejected:**
+- API only, with `/check` and a `jq` filter on its JSON: one interface, identical to the quick start, but JSON output and a long filter command are hard to read in a GIF.

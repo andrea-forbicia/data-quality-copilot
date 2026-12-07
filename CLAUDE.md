@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 5 - API, Docker and documentation
-- **Last completed step:** 5.6
-- **Next step:** 5.7
+- **Last completed step:** 5.7
+- **Next step:** 5.8
 - **Open notes:** none.
 
 ## How to work with me
@@ -108,6 +108,7 @@ Add a new type only after discussing it with me.
 - `make inject`: write the datasets with injected errors and the list of every error into `eval/data/` (needs `make data`); update `eval/injected.json`
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads
 - `uv run python -m dq_copilot.report DATASET RULES [--null-values NA] [--format markdown|json] [--out PATH] [--explain]`: run a rule file and write the violations report; `--explain` adds the LLM's explanation of every failed rule (real Ollama call)
+- `vhs demo/demo.tape`: render the demo GIF of the README (needs VHS, the API running and Ollama; real LLM calls)
 - `make lint`: ruff and black in check mode
 - `make test`: unit tests, no LLM calls
 - `make coverage`: unit tests with branch coverage and the missing lines (no threshold)
@@ -138,6 +139,7 @@ prompts/       versioned prompts
 logs/          JSONL log of every LLM call (git-ignored)
 examples/rules/ JSON rule files for the demo datasets, hand-written or proposed by the LLM
 examples/reports/ sample report of the README
+demo/          VHS script and demo GIF of the README
 eval/          injection config and summary; data/ with injected errors (git-ignored); results
 tests/
 docs/          reference documents (see below)

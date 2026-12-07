@@ -2,6 +2,10 @@
 
 An LLM-powered assistant that profiles a dataset, proposes data quality rules as validated structured output, runs them and explains the anomalies it finds. It runs fully locally with [Ollama](https://ollama.com), and an evaluation on datasets with known errors measures how good the proposed rules are.
 
+![Demo: the LLM proposes rules on a clean dataset, then the rules run on a batch with injected errors and the LLM explains each failure](demo/demo.gif)
+
+_The demo cuts the two LLM waits, about 15 and 20 seconds on an RTX 4060 Ti; the second one is printed in the log line._
+
 ## The problem
 
 Every table that feeds a report or a model needs checks: no nulls where a value is required, numbers in a plausible range, categories from a known list. Writing those checks by hand for every new dataset is slow, and the ones nobody thought of are the ones that let bad data through.

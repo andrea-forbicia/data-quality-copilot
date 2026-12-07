@@ -64,6 +64,16 @@ uv run python -m dq_copilot.report eval/data/penguins/penguins.parquet examples/
 
 The violations are the same at every run; the explanations come from the LLM and may change with the model or the hardware.
 
+## Demo
+
+The GIF of the README is rendered from the script [`demo/demo.tape`](../demo/demo.tape) with [VHS](https://github.com/charmbracelet/vhs) (D51, D52). VHS, `ttyd`, `ffmpeg` and `jq` are installed in WSL2 with apt, VHS from Charm's repository as its README describes. With the API running on `127.0.0.1:8000`, Ollama with `DQ_MODEL`, `make data` and `make inject`, from the repository root:
+
+```bash
+vhs demo/demo.tape
+```
+
+It takes about a minute and a half, because it waits for the real LLM answers, and writes `demo/demo.gif`. The rules and the explanations come from the LLM, so a new render may differ in its details.
+
 ## Evaluation
 
 `make eval` asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the three models pulled and `make inject`.
