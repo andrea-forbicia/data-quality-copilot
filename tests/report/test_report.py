@@ -10,7 +10,7 @@ import pytest
 
 from dq_copilot.llm.call_log import read_call_log
 from dq_copilot.llm.client import OllamaClient
-from dq_copilot.report import __main__ as command
+from dq_copilot.report import explained as explained_module
 from dq_copilot.report.__main__ import main
 from dq_copilot.report.report import RuleExplanation, build_report, to_markdown
 from dq_copilot.rules.engine import run_rules
@@ -201,7 +201,7 @@ def explain_setup(
 
 def use_fake(monkeypatch: pytest.MonkeyPatch, answer: str | Exception) -> None:
     monkeypatch.setattr(
-        command,
+        explained_module,
         "OllamaClient",
         lambda settings: OllamaClient(settings, client=FakeOllama(answer)),
     )

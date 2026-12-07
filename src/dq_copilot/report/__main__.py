@@ -13,32 +13,15 @@ import logging
 import sys
 from pathlib import Path
 
-from dq_copilot.llm.call_log import CallLog
-from dq_copilot.llm.client import LlmError, OllamaClient
-from dq_copilot.llm.explain import PROMPT_NAME, explain_violations
-from dq_copilot.llm.prompts import load_prompt
+from dq_copilot.llm.client import LlmError
 from dq_copilot.profiling.profile import read_dataset
-from dq_copilot.report.report import Report, build_report, to_markdown
+from dq_copilot.report.explained import add_explanations
+from dq_copilot.report.report import build_report, to_markdown
 from dq_copilot.rules.engine import run_rules
 from dq_copilot.rules.models import load_rules
 from dq_copilot.settings import Settings
 
 logger = logging.getLogger(__name__)
-
-
-def add_explanations(report: Report, settings: Settings) -> Report:
-    """Return the report with the LLM's explanations of its failed rules."""
-    prompt = load_prompt(
-        settings.prompts_dir, PROMPT_NAME, settings.explain_prompt_version
-    )
-    explanation = explain_violations(
-        OllamaClient(settings),
-        prompt,
-        report,
-        settings.max_attempts,
-        CallLog(settings.llm_log_path),
-    )
-    return report.model_copy(update={"explanations": explanation.explanations})
 
 
 def main(argv: list[str] | None = None) -> None:
