@@ -7,12 +7,15 @@ license = "MIT"
 authors = [{ name = "Andrea Forbicia" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "fastapi==0.165.2",
     "fastexcel==0.21.0",
     "httpx==0.29.0",
     "ollama==0.6.4",
     "polars==2.2.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
+    "python-multipart==0.0.34",
+    "uvicorn==0.55.0",
 ]
 
 [build-system]
