@@ -762,3 +762,68 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Checked by hand** on the running API: a 60 MB CSV gets 413, a `.txt` 415, a broken Parquet 422, a range rule with `min` greater than `max` 422 with its location, `/suggest-rules` with Ollama unreachable 503 and with a model that is not pulled 502, and `/check` with `explain=true` and Ollama unreachable 200 with the rule results and `explanation_error`.
 
+
+## D41 - API image: multi-stage build with uv (2026-12-07, step 5.3)
+
+**Context:** step 5.3 packs the API in a Docker image, started by Docker Compose next to Ollama. The dependencies are managed by uv 0.13 with a `uv.lock`; the API needs only the runtime dependencies, the code in `src/` and the prompts in `prompts/`.
+
+**Decision:** a two-stage Dockerfile.
+- **Builder:** `python:3.12-slim` with the uv binary copied from the official image `ghcr.io/astral-sh/uv:0.13.0`. It copies `pyproject.toml` and `uv.lock` first and runs `uv sync --frozen --no-dev` to install the dependencies, then copies `src/` and installs the project.
+- **Runtime:** a clean `python:3.12-slim` that receives only the `.venv`, `src/` and `prompts/`, at the same path as in the builder, and runs as a non-root user.
+
+**Rationale:**
+- The final image holds no uv, no uv cache and no build tool: it is smaller and has less to attack.
+- Copying the lock file before the code keeps the dependency layer in the build cache: a code change rebuilds only the last layers.
+- `--frozen` installs exactly the versions of `uv.lock`, the same as on the development machine, and fails if the lock does not match `pyproject.toml`.
+
+**Rejected:**
+- A single stage on `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`: a shorter Dockerfile, but uv and its cache stay in the image the service runs from.
+
+## D42 - Docker Engine inside WSL2, with the NVIDIA Container Toolkit (2026-12-07, step 5.3)
+
+**Context:** step 5.3 needs Docker and Docker Compose on the development machine (Windows with WSL2, Ubuntu with systemd), and the Ollama container needs the RTX 4060 Ti. Docker was not installed.
+
+**Decision:** Docker Engine (`docker-ce`) and the Compose plugin installed from Docker's apt repository inside the WSL2 distribution, and the NVIDIA Container Toolkit configured as a Docker runtime (`nvidia-ctk runtime configure --runtime=docker`), so that Compose can reserve the GPU.
+
+**Rationale:**
+- Open source and the same setup as a Linux server: what runs here runs the same way in CI and on a host without Windows.
+- Lighter than a Windows application that is always running, and no licence terms to check.
+- Every piece is visible (apt repository, systemd service, `docker` group, GPU runtime), so it can be explained.
+
+**Rejected:**
+- Docker Desktop for Windows with the WSL2 backend: one installer that brings Compose and GPU support, but a heavy closed application outside WSL2, with a licence that is free only for personal use and small companies.
+
+## D43 - Ollama in Compose: CPU by default, GPU through an override file (2026-12-07, step 5.3)
+
+**Context:** the Compose file starts the API next to an Ollama container. On the development machine Ollama must use the RTX 4060 Ti, which Docker reaches through the NVIDIA Container Toolkit (D42). A Compose service that reserves an NVIDIA GPU does not start on a machine without one, and the README promises that anyone who clones the repository can run everything.
+
+**Decision:** `docker-compose.yml` runs both services on the CPU and works on any machine with Docker. A second file, `docker-compose.gpu.yml`, adds only the GPU reservation of the `ollama` service (`deploy.resources.reservations.devices`, driver `nvidia`). The GPU variant starts with `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up`, behind a `make` target.
+
+**Rationale:**
+- The base file starts everywhere: without NVIDIA the models answer slowly, but the whole flow runs.
+- Merging several files is Compose's own mechanism for variants: the override holds only what changes, the GPU.
+- On the development machine nothing changes: the GPU variant is the one in use.
+
+**Rejected:**
+- One file with the GPU always reserved: one file and a short command, but Compose refuses to start on a machine without an NVIDIA GPU and the Container Toolkit.
+
+## D44 - Models of the Ollama container: a named volume filled by a one-shot pull service (2026-12-07, step 5.3)
+
+**Context:** the Ollama container starts with no models. On the development machine a native Ollama already holds the three models of the project (19 GB in `/usr/share/ollama/.ollama/models`, owned by the `ollama` user) and listens on `127.0.0.1:11434`.
+
+**Decision:**
+- The models of the container live in a named volume, `ollama_models`, so they survive when the containers are removed and recreated.
+- A one-shot service, `ollama-pull`, runs `ollama pull` for `DQ_MODEL` against the `ollama` service and exits. The API starts only after it has completed successfully (`depends_on` with `condition: service_completed_successfully`). When the model is already in the volume the pull only checks it and ends at once.
+- The port of the Ollama container is not published on the host: the API reaches it on the Compose network as `http://ollama:11434`, so it does not clash with a native Ollama on port 11434.
+
+**Rationale:**
+- Self-contained and the same on every machine: whoever clones the repository needs only Docker, not an Ollama installed on the host.
+- The model to pull comes from the same `DQ_MODEL` setting the API uses, so the two cannot disagree.
+- The download happens once (6.6 GB for the default `qwen3.5:9b`); disk space is not a constraint on the development machine.
+
+**Rejected:**
+- A bind mount of the host's model folder: no download and no second copy, but it depends on a path and an installation that exist only on one machine, the files belong to another user, and two Ollama servers would write the same folder.
+
+**Known limit:** the native Ollama and the container share the 16 GB of VRAM. The native one unloads its model after 5 minutes without requests; stop it (`sudo systemctl stop ollama`) while the Compose services run.
+
+**Checked by hand** with `make compose-up-gpu` on the development machine: the API image is 467 MB; Ollama in the container finds the RTX 4060 Ti and runs `qwen3.5:9b` 100% on the GPU; `/health`, `/profile`, `/suggest-rules` and `/check` with `explain=true` answer 200 on Penguins, and the LLM calls are appended to `logs/llm_calls.jsonl` on the host. The first start took 31 minutes, almost all of it downloading the Ollama image and the model.

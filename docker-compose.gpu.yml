@@ -1,0 +1,13 @@
+# Adds the NVIDIA GPU to the Ollama service (D43). Use it on top of the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+# Needs the NVIDIA Container Toolkit on the host (D42).
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -83,6 +83,22 @@ curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@example
 
 Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
 
+## Docker
+
+The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker:
+
+```bash
+make compose-up-gpu
+```
+
+```bash
+make compose-down
+```
+
+`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host.
+
+The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run.
+
 ## License
 
 [MIT](LICENSE)
