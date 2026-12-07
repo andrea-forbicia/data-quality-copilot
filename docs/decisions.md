@@ -792,3 +792,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - Docker Desktop for Windows with the WSL2 backend: one installer that brings Compose and GPU support, but a heavy closed application outside WSL2, with a licence that is free only for personal use and small companies.
+
+## D43 - Ollama in Compose: CPU by default, GPU through an override file (2026-12-07, step 5.3)
+
+**Context:** the Compose file starts the API next to an Ollama container. On the development machine Ollama must use the RTX 4060 Ti, which Docker reaches through the NVIDIA Container Toolkit (D42). A Compose service that reserves an NVIDIA GPU does not start on a machine without one, and the README promises that anyone who clones the repository can run everything.
+
+**Decision:** `docker-compose.yml` runs both services on the CPU and works on any machine with Docker. A second file, `docker-compose.gpu.yml`, adds only the GPU reservation of the `ollama` service (`deploy.resources.reservations.devices`, driver `nvidia`). The GPU variant starts with `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up`, behind a `make` target.
+
+**Rationale:**
+- The base file starts everywhere: without NVIDIA the models answer slowly, but the whole flow runs.
+- Merging several files is Compose's own mechanism for variants: the override holds only what changes, the GPU.
+- On the development machine nothing changes: the GPU variant is the one in use.
+
+**Rejected:**
+- One file with the GPU always reserved: one file and a short command, but Compose refuses to start on a machine without an NVIDIA GPU and the Container Toolkit.
