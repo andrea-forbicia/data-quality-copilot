@@ -883,3 +883,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - A single README with the new sections on top and the manual below: everything in one file and no link to follow, but about 200 lines where the two-minute part mixes with the reference.
+
+## D49 - Sample report of the README: rules proposed by the LLM (2026-12-07, step 5.6)
+
+**Context:** step 5.6 asks for a sample report in the README. It can come from the hand-written rule file `examples/rules/penguins.json` or from rules proposed by the LLM; in both cases the explanations come from a real `--explain` run.
+
+**Decision:** the rules are proposed by `qwen3.5:9b` through `/suggest-rules` on Penguins (profile mode), saved to `examples/rules/penguins_llm.json`, then run with `python -m dq_copilot.report --explain`. The full report is committed under `examples/reports/`, and the README shows an excerpt.
+
+**Rationale:**
+- It shows the whole flow, profile → proposed rules → report → explanations, which is the point of the project; hand-written rules would show only the rule engine and the explanations.
+- Saving the proposed rules makes the report reproducible without asking the model again: `report` on the same rule file gives the same violations.
+- A false alarm among the proposed rules is shown as it is: it matches the false alarm rate reported in `docs/metrics.md`.
+
+**Rejected:**
+- Hand-written rules: the command already documented and a report with only real anomalies, but the rule proposal, the central part of the project, would not appear.
