@@ -1,0 +1,104 @@
+# Usage
+
+The full reference for running the project: development commands, configuration, datasets, command line, evaluation, API and Docker. The [README](../README.md) has the overview and the quick start.
+
+Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2); [Ollama](https://ollama.com) for everything that calls the LLM, or Docker for the [containerized setup](#docker).
+
+## Development
+
+```bash
+make setup   # create .venv, install dependencies and git hooks
+make lint    # ruff + black checks
+make test    # unit tests, no LLM call
+make coverage  # unit tests with branch coverage, line by line
+```
+
+Run `make` to list all targets. A single test runs with `uv run pytest tests/path/test_file.py::test_name`.
+
+On every pull request, [GitHub Actions](../.github/workflows/ci.yml) runs the lint and the unit tests and, in parallel, builds the Docker image and starts it to check that `/health` answers.
+
+The unit tests never call the LLM: they replay real answers recorded in `tests/fixtures/llm/`. After changing a prompt version, a view, a schema or a tool, `make record` records them again (it needs Ollama and `make data`).
+
+## Configuration
+
+The LLM settings (Ollama URL, model, temperature, seed, timeouts, retries, prompt versions) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](../.env.example) to `.env` to change them. Every variable is documented there, with its default.
+
+## Data
+
+`make data` downloads the public datasets listed in [`data/sources.toml`](../data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files and the headerless Adult CSV to Parquet.
+
+| Dataset | Source | License |
+| --- | --- | --- |
+| Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |
+| Adult | Becker, B. & Kohavi, R. (1996). UCI Machine Learning Repository. https://doi.org/10.24432/C5XW20 | CC BY 4.0 |
+| Palmer Penguins | Horst, A. M., Hill, A. P. & Gorman, K. B. (2020). palmerpenguins R package. https://allisonhorst.github.io/palmerpenguins/ | CC0 |
+
+`make inject` writes copies of the datasets with known errors into `eval/data/` (nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows), with the list of every injected error. The errors are configured in [`eval/injection.toml`](../eval/injection.toml) with a fixed seed; [`eval/injected.json`](../eval/injected.json) holds the counts and checksums, so a run that leaves it unchanged produced identical files.
+
+## Command line
+
+To see the compact profile the LLM reads for a dataset:
+
+```bash
+uv run python -m dq_copilot.profiling data/raw/penguins/penguins.csv --null-values NA
+```
+
+To run a rule file and get the violations report (Markdown by default, `--format json` for the structured version):
+
+```bash
+uv run python -m dq_copilot.report data/raw/penguins/penguins.csv examples/rules/penguins.json --null-values NA
+uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json
+```
+
+Add `--explain` to have the local LLM (model from `DQ_MODEL`) explain every failed rule from its example rows. The explanations are added to the report, and every LLM call is appended to `logs/llm_calls.jsonl`:
+
+```bash
+uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json --explain
+```
+
+The sample report of the README, [`examples/reports/penguins_llm.md`](../examples/reports/penguins_llm.md), runs the rules that `qwen3.5:9b` proposed on the source Penguins dataset, [`examples/rules/penguins_llm.json`](../examples/rules/penguins_llm.json), on the copy with injected errors (D49). After `make data` and `make inject`:
+
+```bash
+uv run python -m dq_copilot.report eval/data/penguins/penguins.parquet examples/rules/penguins_llm.json --explain --out examples/reports/penguins_llm.md
+```
+
+The violations are the same at every run; the explanations come from the LLM and may change with the model or the hardware.
+
+## Evaluation
+
+`make eval` asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the three models pulled and `make inject`.
+
+`--models`, `--modes` and `--datasets` on `uv run python -m dq_copilot.evaluation.generate` run a part of the grid. `make score EVAL_OUT=<folder>` scores saved runs again without calling the LLM.
+
+The results are committed with their call logs; the measured numbers are in [`metrics.md`](metrics.md).
+
+## API
+
+`make api` starts the HTTP API on `http://127.0.0.1:8000` (`API_HOST` and `API_PORT` change it); the generated documentation is at `/docs`. Every request uploads its own dataset (CSV or Parquet), and the server keeps nothing between requests:
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/profile
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/suggest-rules
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@examples/rules/penguins.json http://127.0.0.1:8000/check
+```
+
+`/suggest-rules` uses the compact profile by default; `-F mode=tools` lets the model explore the data with tools first, which in the evaluation found about as many errors for several times the tokens (see [`metrics.md`](metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 15 seconds for `/suggest-rules` on Penguins with `qwen3.5:9b`.
+
+Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
+
+## Docker
+
+The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker:
+
+```bash
+make compose-up-gpu
+```
+
+```bash
+make compose-down
+```
+
+`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host.
+
+The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run. The API container does publish port 8000, so stop it with `make compose-down` before running `make api`.
