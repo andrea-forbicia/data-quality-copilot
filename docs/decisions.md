@@ -841,3 +841,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - No tool, only the list of cases from reading the code: no dependency, but a branch that was not noticed stays untested and there is no number to show.
+
+## D46 - Docker image build in CI: Docker's official actions with the GitHub Actions cache (2026-12-07, step 5.5)
+
+**Context:** step 5.5 asks the CI to check lint, tests and the Docker image build. The `lint-test` job already ran lint and tests; nothing checked that the Dockerfile still builds. A GitHub runner starts empty on every run, so a build without a cache installs every dependency again.
+
+**Decision:** a `docker` job, in parallel with `lint-test`, that builds the API image with `docker/setup-buildx-action` v4.4.1 and `docker/build-push-action` v7.4.0, with `push: false` and the build cache stored in the GitHub Actions cache (`cache-from: type=gha`, `cache-to: type=gha,mode=max`). The image is not published to any registry: the roadmap asks only to build it.
+
+**Rationale:**
+- A separate job runs at the same time as lint and tests, and its failure says at once that the image is broken, not the code.
+- The `gha` cache backend keeps the layers between runs, so the order of the Dockerfile (D41) pays off in CI too: when only the code changes, the dependency layer is reused. `mode=max` caches the layers of the builder stage as well, not only those of the final image.
+- These are the actions Docker documents for GitHub Actions; their versions are pinned like the other actions of the workflow.
+
+**Rejected:**
+- A plain `docker build .` step: no external action and the same command as on the development machine, but every run rebuilds every layer from scratch.
