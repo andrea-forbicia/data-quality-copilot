@@ -855,3 +855,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - A plain `docker build .` step: no external action and the same command as on the development machine, but every run rebuilds every layer from scratch.
+
+## D47 - Smoke test of the image in CI: start the container and wait for /health (2026-12-07, step 5.5)
+
+**Context:** a Docker image can build without errors and still not start: a file not copied into the runtime stage, a wrong `PATH` to the virtual environment, a folder the non-root user cannot write, an import that fails. The unit tests run on the source tree, not in the image, so they cannot see any of this.
+
+**Decision:** after the build, the `docker` job loads the image into the runner's Docker (`load: true`), starts a container, waits up to 90 seconds for the Dockerfile's `HEALTHCHECK` to report `healthy`, then calls `/health` with `curl`. If a step fails, the container logs are printed. Ollama is not started: `/health` does not use it.
+
+**Rationale:**
+- It checks that the image starts, which is exactly what neither the build nor the unit tests check.
+- It reuses the `HEALTHCHECK` of the Dockerfile, the same signal that Docker Compose waits for, so CI and Compose agree on what "started" means.
+- A few lines of shell and a few seconds per run.
+
+**Rejected:**
+- Build only: what the roadmap asks for, and a shorter job, but an image that builds and does not start would pass the CI.
