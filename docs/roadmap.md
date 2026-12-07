@@ -88,7 +88,7 @@ Result: a service that starts with one command and a README that can be understo
 - [x] 5.5 GitHub Actions: lint, tests, Docker image build.
 - [x] 5.6 README: problem, architecture (Mermaid diagram), startup in a few commands, sample report, evaluation results table, limitations.
 - [x] 5.7 Demo GIF or short video.
-- [ ] 5.8 Update the CV (`PlushCV.tex`): GitHub line in the Contact section and a bullet about the project with real numbers taken from `docs/metrics.md`.
+- [x] 5.8 Update the CV (`PlushCV.tex`): GitHub line in the Contact section and a bullet about the project with real numbers taken from `docs/metrics.md`.
 
 ## Phase 6 - Extensions (optional)
 Only after phase 5, one at a time.
