@@ -89,6 +89,12 @@ class Settings(BaseSettings):
         description="The explore phase ends when the conversation uses this "
         "percentage of DQ_NUM_CTX, leaving room for the final answer.",
     )
+    max_upload_mb: float = Field(
+        default=50,
+        gt=0,
+        description="Largest request body the API accepts, in MB (10^6 bytes): "
+        "the uploaded dataset and rule file together (D40).",
+    )
     llm_log_path: Path = Field(
         default=Path("logs/llm_calls.jsonl"),
         description="JSONL file where every LLM call is appended.",

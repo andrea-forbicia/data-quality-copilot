@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 
+import httpx
 import ollama
 import polars as pl
 import pytest
@@ -41,14 +42,20 @@ EXPLANATIONS = {
 
 
 class FakeOllama:
-    """Answers with ``answer`` when a schema is sent; explores without tools."""
+    """Answers with ``answer`` when a schema is sent; explores without tools.
 
-    def __init__(self, answer: dict) -> None:
+    With ``error``, every call raises it instead, as the ``ollama`` client does.
+    """
+
+    def __init__(self, answer: dict, error: Exception | None = None) -> None:
         self.answer = answer
+        self.error = error
         self.calls: list[dict] = []
 
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
         # The explore phase of the tools mode sends no schema: end it at once.
         content = json.dumps(self.answer) if kwargs["format"] else "Done exploring."
         return ollama.ChatResponse(
@@ -186,3 +193,113 @@ def test_check_with_explanations(settings: Settings) -> None:
     explanations = response.json()["explanations"]
     assert [e["rule_id"] for e in explanations] == [1, 2]
     assert len(fake.calls) == 1
+
+
+# Errors (step 5.2)
+
+
+def test_a_body_over_the_limit_gets_413(tmp_path: Path) -> None:
+    settings = Settings(
+        prompts_dir=PROMPTS,
+        llm_log_path=tmp_path / "calls.jsonl",
+        max_upload_mb=0.001,  # 1,000 bytes
+        _env_file=None,
+    )
+    client = client_for(settings, FakeOllama(RULES))
+    big = b"age\n" + b"1\n" * 1000
+
+    response = client.post("/profile", files=dataset(content=big))
+
+    assert response.status_code == 413
+    assert response.json() == {
+        "detail": "request body too large: the limit is 0.001 MB"
+    }
+    # A small file still passes.
+    assert client.post("/profile", files=dataset()).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["people.txt", "people", "people.xlsx"])
+def test_an_unsupported_file_type_gets_415(settings: Settings, name: str) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset(name))
+
+    assert response.status_code == 415
+    assert "expected .csv or .parquet" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("broken.parquet", b"this is not parquet"),
+        ("empty.csv", b""),
+    ],
+)
+def test_a_file_that_cannot_be_read_gets_422(
+    settings: Settings, name: str, content: bytes
+) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset(name, content))
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith(f"{name}: ")
+
+
+def test_an_invalid_rule_file_gets_422_with_the_location(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+    rules = {"rules": [{"rule": "range", "column": "age", "min": 10, "max": 1}]}
+
+    response = client.post("/check", files={**dataset(), **rule_file(rules)})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"][:4] == ["body", "rules", "rules", 0]
+    assert error["ctx"] == {"error": "min must not be greater than max"}
+
+
+def test_a_rule_file_that_is_not_json_gets_422(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+    files = {**dataset(), "rules": ("rules.json", io.BytesIO(b"{not json"), "")}
+
+    response = client.post("/check", files=files)
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "json_invalid"
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ConnectionError("Failed to connect to Ollama"), 503),
+        (httpx.ConnectError("connection refused"), 503),
+        (httpx.ReadTimeout("timed out"), 504),
+        (ollama.ResponseError("model not found", status_code=404), 502),
+    ],
+)
+def test_an_llm_failure_in_suggest_rules_gets_5xx(
+    settings: Settings, error: Exception, code: int
+) -> None:
+    client = client_for(settings, FakeOllama(RULES, error=error))
+
+    response = client.post("/suggest-rules", files=dataset())
+
+    assert response.status_code == code
+    assert response.json()["detail"].startswith("LLM call failed: ")
+
+
+def test_an_llm_failure_in_check_keeps_the_rule_results(settings: Settings) -> None:
+    fake = FakeOllama(EXPLANATIONS, error=ConnectionError("Failed to connect"))
+    client = client_for(settings, fake)
+
+    response = client.post(
+        "/check",
+        files={**dataset(), **rule_file()},
+        data={"null_values": "NA", "explain": "true"},
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["summary"]["failed"] == 2
+    assert report["explanations"] == []
+    assert "Failed to connect" in report["explanation_error"]

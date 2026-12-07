@@ -5,6 +5,14 @@ requests. The endpoints are plain ``def`` functions, because the work under them
 (Polars, the ``ollama`` client) is blocking: FastAPI runs them in a thread pool,
 so a slow LLM call does not stop the server from answering ``/health``.
 
+Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see
+``upload_limit``), a file that is not ``.csv`` or ``.parquet`` 415, a file or
+rule set that cannot be read 422, and a failure of Ollama 502, 503 or 504. Every
+error answer is ``{"detail": ...}``, the format of FastAPI's own errors. In
+``/check``, a failure of the explanations does not lose the rule results: the
+report comes back with ``explanations: []`` and the reason in
+``explanation_error``.
+
 Run it with ``make api``, then open ``/docs`` for the generated documentation.
 """
 
@@ -13,14 +21,18 @@ import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
+import httpx
 import polars as pl
-from fastapi import FastAPI, File, Form, UploadFile
-from pydantic import BaseModel, ConfigDict
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from dq_copilot.api.upload_limit import UploadLimitMiddleware
 from dq_copilot.llm.call_log import CallLog
-from dq_copilot.llm.client import OllamaClient
+from dq_copilot.llm.client import LlmError, OllamaClient
 from dq_copilot.llm.suggest import Mode, prompt_id, suggest_rules
 from dq_copilot.profiling.profile import (
     DatasetProfile,
@@ -34,6 +46,8 @@ from dq_copilot.rules.models import RuleSet
 from dq_copilot.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+DATASET_SUFFIXES = {".csv", ".parquet"}
 
 # The API names of the two ways of proposing rules (D35).
 ApiMode = Literal["profile", "tools"]
@@ -72,16 +86,72 @@ class Suggestion(BaseModel):
 def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame:
     """Read an uploaded dataset through a temporary file, deleted at the end.
 
-    ``read_dataset`` picks the reader from the file extension, so the copy keeps
-    the extension of the uploaded name. Polars reads eagerly, so the data stays
-    in memory after the file is gone.
+    The extension of the uploaded name must be ``.csv`` or ``.parquet`` (415
+    otherwise): ``read_dataset`` picks the reader from it, so the copy keeps it.
+    A file that the reader cannot parse, or that has no rows and no columns,
+    gets 422. Polars reads eagerly, so the data stays in memory after the file
+    is gone.
     """
-    suffix = Path(file.filename or "").suffix.lower()
+    name = file.filename or ""
+    suffix = Path(name).suffix.lower()
+    if suffix not in DATASET_SUFFIXES:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            f"{name or 'the file'}: unsupported file type {suffix or '(none)'!r}, "
+            "expected .csv or .parquet",
+        )
     with tempfile.TemporaryDirectory(prefix="dq-upload-") as folder:
         path = Path(folder) / f"upload{suffix}"
         with path.open("wb") as copy:
             shutil.copyfileobj(file.file, copy)
-        return read_dataset(path, null_values)
+        try:
+            df = read_dataset(path, null_values)
+        except (pl.exceptions.PolarsError, OSError, ValueError) as error:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"{name}: cannot be read as {suffix[1:].upper()}: {error}",
+            ) from error
+    if df.width == 0:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{name}: the file has no columns"
+        )
+    return df
+
+
+def read_rules(file: UploadFile) -> RuleSet:
+    """Validate an uploaded rule file; its errors answer like FastAPI's own 422."""
+    try:
+        return RuleSet.model_validate_json(file.file.read())
+    except ValidationError as error:
+        raise RequestValidationError(
+            [_located(e) for e in error.errors(include_url=False)]
+        ) from error
+
+
+def _located(error: Any) -> dict[str, Any]:
+    """A Pydantic error placed in the ``rules`` part, with a readable context.
+
+    The context of a validator error holds the exception itself, which JSON
+    cannot encode (FastAPI would write ``{}``): keep its message instead.
+    """
+    located = {**error, "loc": ("body", "rules", *error["loc"])}
+    if "ctx" in error:
+        located["ctx"] = {key: str(value) for key, value in error["ctx"].items()}
+    return located
+
+
+def llm_status(error: LlmError) -> int:
+    """503 if Ollama cannot be reached, 504 if it does not answer in time, else 502.
+
+    502 (bad gateway) covers an error answer of Ollama, such as a model that is
+    not pulled, and an answer cut at the token limit.
+    """
+    cause = error.__cause__
+    if isinstance(cause, httpx.TimeoutException):
+        return status.HTTP_504_GATEWAY_TIMEOUT
+    if isinstance(cause, ConnectionError | httpx.TransportError):
+        return status.HTTP_503_SERVICE_UNAVAILABLE
+    return status.HTTP_502_BAD_GATEWAY
 
 
 def create_app(
@@ -96,6 +166,16 @@ def create_app(
         "run them and explain the violations.",
         version="0.1.0",
     )
+    app.add_middleware(
+        UploadLimitMiddleware, max_bytes=int(settings.max_upload_mb * 1_000_000)
+    )
+
+    @app.exception_handler(LlmError)
+    def llm_error(request: Request, error: LlmError) -> JSONResponse:
+        logger.error("%s %s: %s", request.method, request.url.path, error)
+        return JSONResponse(
+            {"detail": f"LLM call failed: {error}"}, status_code=llm_status(error)
+        )
 
     @app.get("/health")
     def health() -> Health:
@@ -152,11 +232,18 @@ def create_app(
     ) -> Report:
         """Run a rule file on an uploaded dataset and return the report."""
         # The rules first: a broken rule file fails before the data is read.
-        rule_set = RuleSet.model_validate_json(rules.file.read())
+        rule_set = read_rules(rules)
         df = read_upload(file, null_values)
         report = build_report(file.filename or "", df, run_rules(df, rule_set))
         if explain:
-            report = add_explanations(report, settings, make_client(settings))
+            try:
+                report = add_explanations(report, settings, make_client(settings))
+            except LlmError as error:
+                # The rule results do not depend on the LLM: keep them (D40).
+                logger.error("no explanations: %s", error)
+                report = report.model_copy(
+                    update={"explanations": [], "explanation_error": str(error)}
+                )
         return report
 
     return app

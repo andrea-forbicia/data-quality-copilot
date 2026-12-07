@@ -737,3 +737,28 @@ Checked on the real files: the cells that differ from the source are exactly the
 - Upload once, then work by dataset id: the file travels once, but the server must store files, expire them and handle unknown ids.
 - Tools as the only mode: shows the most interesting part at every call, but against the measurements.
 
+## D40 - API limits and errors: a streaming size limit, clear status codes, explanations that may fail (2026-12-07, step 5.2)
+
+**Context:** step 5.2 limits the uploaded files and handles errors. After step 5.1 a file of any size was accepted, and a wrong format, an invalid rule file or Ollama being down all gave a generic 500. Starlette reads the whole multipart body before the endpoint runs, and writes each uploaded file to a `SpooledTemporaryFile` (in memory up to 1 MB, then on disk); its `max_part_size` limits only text fields, not files (checked in the installed source). The largest file of the project is 3.8 MB (the Adult CSV).
+
+**Decision:**
+- **Size limit in an ASGI middleware** (`api/upload_limit.py`), from `DQ_MAX_UPLOAD_MB` (default 50 MB), on the whole request body. It answers 413 at once when `Content-Length` announces too many bytes, and otherwise counts the bytes while they arrive and stops at the limit: the read that passes it raises `HTTPException(413)`, which FastAPI lets through its body parsing. The response says `Connection: close`, since the rest of the body is not read.
+- **Format:** the extension of the uploaded name must be `.csv` or `.parquet` (415). A file the reader cannot parse, or with no columns, gets 422 with the reader's message.
+- **Rule file:** a `RuleSet` validation error becomes FastAPI's own `RequestValidationError`, so it answers 422 in the same format as the other validation errors, with the location of the error (`["body", "rules", "rules", 0, "range"]`) and the validator message as text.
+- **LLM errors** (`LlmError`) go through one exception handler: 503 when Ollama cannot be reached, 504 when it does not answer in time, 502 for an error answer (a model not pulled, an answer cut at the token limit). The status comes from the cause of the `LlmError`.
+- **`/check` with `explain=true` keeps the rule results when the LLM fails:** 200 with `explanations: []` and the reason in a new optional `explanation_error` field of `Report`. The CLI fills it too (it used to leave `explanations` null) and the Markdown report says why the explanations are missing.
+- **One error format, FastAPI's `{"detail": ...}`:** a string for simple errors, a list for validation errors.
+
+**Rationale:**
+- Reject early, before spending resources: a check in the endpoint would protect the memory (Polars never reads the file) but not the disk nor the upload time, because the whole file would already be stored. The middleware stops a 10 GB upload after 50 MB.
+- Status codes tell whose fault it is: 4xx asks the client to change the request, 5xx says that a service behind the API failed, and 502, 503 and 504 tell a wrong answer, an unreachable Ollama and a slow one apart.
+- The rule results are deterministic and do not depend on the LLM: losing them because the explanations failed would throw away the useful part. The `null` / `[]` distinction already existed in `Report`; the new field says why.
+- One error format: the client always reads `detail`, including in the errors FastAPI writes by itself, with no extra code and as the FastAPI documentation describes.
+
+**Rejected:**
+- A size check in the endpoint on the received file (`file.size`): a few lines and a limit per file, but too late for the disk and the upload time.
+- `/check` failing with 502, 503 or 504 when the explanations fail: coherent with `/suggest-rules` and impossible to miss, but the client loses the rule results and must upload the file again without `explain`.
+- Problem Details (RFC 9457, `application/problem+json`): an IETF standard, but FastAPI's own validation errors would have to be rewritten too, or the API would have two formats, for a local single-user API with no client that uses the standard fields.
+
+**Checked by hand** on the running API: a 60 MB CSV gets 413, a `.txt` 415, a broken Parquet 422, a range rule with `min` greater than `max` 422 with its location, `/suggest-rules` with Ollama unreachable 503 and with a model that is not pulled 502, and `/check` with `explain=true` and Ollama unreachable 200 with the rule results and `explanation_error`.
+
