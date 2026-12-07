@@ -82,7 +82,7 @@ Result: a service that starts with one command and a README that can be understo
   - [x] 5.1.2 `/profile`: uploads a file and returns the profile.
   - [x] 5.1.3 `/suggest-rules`: proposes rules.
   - [x] 5.1.4 `/check`: runs the rules and returns the report.
-- [ ] 5.2 Limits on uploaded files (size, format) and error handling.
+- [x] 5.2 Limits on uploaded files (size, format) and error handling.
 - [ ] 5.3 Dockerfile and `docker-compose.yml` with the API and Ollama.
 - [ ] 5.4 API tests with pytest and TestClient.
 - [ ] 5.5 GitHub Actions: lint, tests, Docker image build.

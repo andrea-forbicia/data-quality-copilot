@@ -81,6 +81,8 @@ curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@example
 
 `/suggest-rules` uses the compact profile by default; `-F mode=tools` lets the model explore the data with tools first, which in the evaluation found about as many errors for several times the tokens (see [`docs/metrics.md`](docs/metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 15 seconds for `/suggest-rules` on Penguins with `qwen3.5:9b`.
 
+Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
+
 ## License
 
 [MIT](LICENSE)

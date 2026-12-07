@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 5 - API, Docker and documentation
-- **Last completed step:** 5.1
-- **Next step:** 5.2
+- **Last completed step:** 5.2
+- **Next step:** 5.3
 - **Open notes:** none.
 
 ## How to work with me
