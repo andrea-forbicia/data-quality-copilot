@@ -762,3 +762,19 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Checked by hand** on the running API: a 60 MB CSV gets 413, a `.txt` 415, a broken Parquet 422, a range rule with `min` greater than `max` 422 with its location, `/suggest-rules` with Ollama unreachable 503 and with a model that is not pulled 502, and `/check` with `explain=true` and Ollama unreachable 200 with the rule results and `explanation_error`.
 
+
+## D41 - API image: multi-stage build with uv (2026-12-07, step 5.3)
+
+**Context:** step 5.3 packs the API in a Docker image, started by Docker Compose next to Ollama. The dependencies are managed by uv 0.13 with a `uv.lock`; the API needs only the runtime dependencies, the code in `src/` and the prompts in `prompts/`.
+
+**Decision:** a two-stage Dockerfile.
+- **Builder:** `python:3.12-slim` with the uv binary copied from the official image `ghcr.io/astral-sh/uv:0.13.0`. It copies `pyproject.toml` and `uv.lock` first and runs `uv sync --frozen --no-dev` to install the dependencies, then copies `src/` and installs the project.
+- **Runtime:** a clean `python:3.12-slim` that receives only the `.venv`, `src/` and `prompts/`, at the same path as in the builder, and runs as a non-root user.
+
+**Rationale:**
+- The final image holds no uv, no uv cache and no build tool: it is smaller and has less to attack.
+- Copying the lock file before the code keeps the dependency layer in the build cache: a code change rebuilds only the last layers.
+- `--frozen` installs exactly the versions of `uv.lock`, the same as on the development machine, and fails if the lock does not match `pyproject.toml`.
+
+**Rejected:**
+- A single stage on `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`: a shorter Dockerfile, but uv and its cache stay in the image the service runs from.
