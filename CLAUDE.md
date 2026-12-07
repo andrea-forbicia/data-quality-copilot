@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** 5 - API, Docker and documentation (not started: explain its concepts first)
-- **Last completed step:** 4.6 (phase 4 done)
-- **Next step:** 5.1
+- **Current phase:** 5 - API, Docker and documentation
+- **Last completed step:** 5.1
+- **Next step:** 5.2
 - **Open notes:** none.
 
 ## How to work with me
@@ -67,9 +67,9 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
-| API | FastAPI | decided |
+| API | FastAPI 0.165.2, uvicorn 0.55.0, python-multipart 0.0.34 | decided |
 | Container | Docker, Docker Compose | decided |
-| Tests | pytest | decided |
+| Tests | pytest 9.2.0; httpx2 2.18.1 for FastAPI's TestClient | decided |
 | Code quality | ruff 0.17.6 (lint), black 26.10.1 (format), pre-commit 4.7.0 | decided |
 | CI | GitHub Actions | decided |
 
@@ -113,7 +113,7 @@ Add a new type only after discussing it with me.
 - `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view, a schema or a tool; `--tasks` records only some tasks)
 - `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call; writes `scores.jsonl` and the tables of `summary.md` in the folder
-- `make api`: run the API locally (not implemented yet, phase 5)
+- `make api`: run the API locally on `API_HOST`:`API_PORT` (default 127.0.0.1:8000), docs at `/docs`; endpoints `/health`, `/profile`, `/suggest-rules`, `/check`
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
 
 ## Repository layout

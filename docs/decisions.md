@@ -712,3 +712,28 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Measured** (`eval/results/20261206T135603Z`, details in `docs/metrics.md`): mean recall over the datasets, v1 → v2, 0.51 → 0.70 and 0.37 → 0.67 for `qwen3.5:9b` without and with tools, 0.49 → 0.64 and 0.45 → 0.61 for `gemma4:12b`, 0.50 → 0.66 and 0.29 → 0.28 for `llama3.1:8b`. For the four `qwen3.5:9b` and `gemma4:12b` combinations the ranges over the seeds do not overlap with v1. The false alarm rate rises without tools (stricter rules also fire on the pre-existing errors of the sources), and one `llama3.1:8b` run with tools was cut at the output token limit. The measure is on the same datasets the analysis looked at, so the gain on other data may be smaller.
 
+## D39 - A synchronous, stateless HTTP API with FastAPI (2026-12-07, step 5.1)
+
+**Context:** step 5.1 exposes the pipeline over HTTP with four endpoints: `/health`, `/profile`, `/suggest-rules` and `/check`. The LLM calls are slow: 7 to 30 seconds per rule proposal in the evaluation, and `/check` with explanations takes a few seconds more. The work under the endpoints (Polars, the `ollama` client) is blocking, and the project runs on one machine with one GPU, for one user at a time.
+
+**Decision:**
+- **Synchronous requests:** the client waits and gets the result in the same HTTP response. The endpoints are plain `def` functions: FastAPI runs them in a thread pool, so a slow LLM call does not block the server (checked: `/health` answers while a `/suggest-rules` with tools of about 28 seconds runs).
+- **Stateless:** every request uploads its own dataset as `multipart/form-data`, with `null_values` (repeatable, like `--null-values`). The upload is copied into a temporary folder with its extension, read eagerly by `read_dataset` and deleted at the end of the request. `/check` takes the rule file as a second file part, validated with `RuleSet` before the data is read, and `explain` (default false) to add the LLM's explanations.
+- **`/suggest-rules` has a `mode`:** `profile` (default) or `tools`, mapped to the two tasks of D35. The answer says which mode, model and prompt version were used, the rules, and the errors of the rules dropped. The model stays `DQ_MODEL`, not a request parameter.
+- **`/profile` returns the full profile** (`DatasetProfile`), the readable one, not the compact view sent to the LLM.
+- **`/health` says only that the API runs;** it does not call Ollama.
+- **The app is built by `create_app(settings, make_client)`** and started with `uvicorn --factory` (`make api`, host and port from `API_HOST` and `API_PORT`). The tests pass their settings and a client with a fake Ollama, so they make no LLM call; no settings are read at import time.
+- The proposal by mode (`llm.suggest`) and `add_explanations` (`report.explained`) moved to shared modules, so the CLI, the evaluation and the API run the same code.
+- Errors (wrong format, invalid rules, Ollama down) are left to step 5.2: for now they give a 500.
+
+**Rationale:**
+- Synchronous: the simplest to use (one `curl`) and to test, with no state between requests; 30 seconds is acceptable for a local, single-user service. One GPU serves one request at a time anyway, so a job queue would not make the answers faster.
+- Stateless: coherent with the synchronous choice, nothing to clean up, nothing lost at a container restart. Uploading the same dataset twice costs little at the sizes of the project.
+- Default `profile`: in the evaluation with the v2 prompts the recall with tools is close to the one without (0.67 against 0.70 for `qwen3.5:9b`) for 3.3 times the tokens and more time; the default follows the measurements, and tool calling stays available.
+- A fixed model: a different model per request would make Ollama load another model into the GPU, seconds of waiting and more memory.
+
+**Rejected:**
+- An asynchronous job API (`202` with an id, then `GET /jobs/{id}`): the right pattern for long work in production, but it needs a job store, more endpoints and polling clients, beyond the four endpoints of the roadmap for a single-user service.
+- Upload once, then work by dataset id: the file travels once, but the server must store files, expire them and handle unknown ids.
+- Tools as the only mode: shows the most interesting part at every call, but against the measurements.
+

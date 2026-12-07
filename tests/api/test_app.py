@@ -1,0 +1,188 @@
+"""Tests for the HTTP API, with ``TestClient`` and a fake Ollama: no LLM call."""
+
+import io
+import json
+from pathlib import Path
+
+import ollama
+import polars as pl
+import pytest
+from fastapi.testclient import TestClient
+
+from dq_copilot.api.app import create_app
+from dq_copilot.llm.call_log import read_call_log
+from dq_copilot.llm.client import OllamaClient
+from dq_copilot.settings import Settings
+
+PROMPTS = Path(__file__).parents[2] / "prompts"
+CSV = b"age,country\n30,Italy\n41,NA\n-5,France\n"
+RULES = {
+    "rules": [
+        {"rule": "range", "column": "age", "min": 0, "max": 120},
+        {"rule": "not_null", "column": "country"},
+    ]
+}
+EXPLANATIONS = {
+    "explanations": [
+        {
+            "rule_id": 1,
+            "explanation": "An age cannot be negative.",
+            "likely_cause": "A typing error.",
+            "suggestion": "Correct the value at the source.",
+        },
+        {
+            "rule_id": 2,
+            "explanation": "The country is missing.",
+            "likely_cause": "An optional field in the form.",
+            "suggestion": "Make the field required.",
+        },
+    ]
+}
+
+
+class FakeOllama:
+    """Answers with ``answer`` when a schema is sent; explores without tools."""
+
+    def __init__(self, answer: dict) -> None:
+        self.answer = answer
+        self.calls: list[dict] = []
+
+    def chat(self, **kwargs: object) -> ollama.ChatResponse:
+        self.calls.append(kwargs)
+        # The explore phase of the tools mode sends no schema: end it at once.
+        content = json.dumps(self.answer) if kwargs["format"] else "Done exploring."
+        return ollama.ChatResponse(
+            model="fake",
+            done=True,
+            done_reason="stop",
+            prompt_eval_count=100,
+            eval_count=10,
+            message=ollama.Message(role="assistant", content=content),
+        )
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        prompts_dir=PROMPTS, llm_log_path=tmp_path / "calls.jsonl", _env_file=None
+    )
+
+
+def client_for(settings: Settings, fake: FakeOllama) -> TestClient:
+    app = create_app(settings, lambda s: OllamaClient(s, client=fake))
+    return TestClient(app)
+
+
+def dataset(name: str = "people.csv", content: bytes = CSV) -> dict:
+    return {"file": (name, io.BytesIO(content), "text/csv")}
+
+
+def rule_file(rules: dict = RULES) -> dict:
+    return {"rules": ("rules.json", io.BytesIO(json.dumps(rules).encode()), "")}
+
+
+def test_health(settings: Settings) -> None:
+    response = client_for(settings, FakeOllama(RULES)).get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_profile_of_a_csv_with_null_markers(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset(), data={"null_values": "NA"})
+
+    assert response.status_code == 200
+    profile = response.json()
+    assert profile["row_count"] == 3
+    country = next(c for c in profile["columns"] if c["name"] == "country")
+    assert country["null_count"] == 1
+
+
+def test_profile_of_a_parquet_file(settings: Settings) -> None:
+    buffer = io.BytesIO()
+    pl.DataFrame({"id": [1, 2]}).write_parquet(buffer)
+    client = client_for(settings, FakeOllama(RULES))
+
+    response = client.post("/profile", files=dataset("ids.parquet", buffer.getvalue()))
+
+    assert response.status_code == 200
+    assert response.json()["row_count"] == 2
+
+
+def test_suggest_rules_with_the_profile_by_default(settings: Settings) -> None:
+    fake = FakeOllama(RULES)
+    client = client_for(settings, fake)
+
+    response = client.post(
+        "/suggest-rules", files=dataset(), data={"null_values": "NA"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["dataset"] == "people.csv"
+    assert (body["mode"], body["model"]) == ("profile", settings.model)
+    assert body["prompt_id"] == f"propose_rules/{settings.rules_prompt_version}"
+    assert [r["rule"] for r in body["rules"]["rules"]] == ["range", "not_null"]
+    assert body["rejected"] == []
+    # One call, without tools, and logged.
+    assert len(fake.calls) == 1 and fake.calls[0]["tools"] is None
+    (record,) = read_call_log(settings.llm_log_path)
+    assert record.outcome == "valid"
+
+
+def test_suggest_rules_with_tools(settings: Settings) -> None:
+    fake = FakeOllama(RULES)
+    client = client_for(settings, fake)
+
+    response = client.post("/suggest-rules", files=dataset(), data={"mode": "tools"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "tools"
+    assert body["prompt_id"] == f"propose_rules_agent/{settings.agent_prompt_version}"
+    # The explore call offers the tools, then the answer call.
+    assert fake.calls[0]["tools"] and len(fake.calls) == 2
+
+
+def test_suggest_rules_refuses_an_unknown_mode(settings: Settings) -> None:
+    fake = FakeOllama(RULES)
+    client = client_for(settings, fake)
+
+    response = client.post("/suggest-rules", files=dataset(), data={"mode": "magic"})
+
+    assert response.status_code == 422
+    assert fake.calls == []
+
+
+def test_check_runs_the_rules(settings: Settings) -> None:
+    fake = FakeOllama(EXPLANATIONS)
+    client = client_for(settings, fake)
+
+    response = client.post(
+        "/check", files={**dataset(), **rule_file()}, data={"null_values": "NA"}
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["dataset"] == "people.csv"
+    assert report["summary"] == {"rules": 2, "passed": 0, "failed": 2, "errors": 0}
+    assert report["explanations"] is None
+    assert fake.calls == []
+
+
+def test_check_with_explanations(settings: Settings) -> None:
+    fake = FakeOllama(EXPLANATIONS)
+    client = client_for(settings, fake)
+
+    response = client.post(
+        "/check",
+        files={**dataset(), **rule_file()},
+        data={"null_values": "NA", "explain": "true"},
+    )
+
+    assert response.status_code == 200
+    explanations = response.json()["explanations"]
+    assert [e["rule_id"] for e in explanations] == [1, 2]
+    assert len(fake.calls) == 1

@@ -68,6 +68,19 @@ uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet
 | Adult | Becker, B. & Kohavi, R. (1996). UCI Machine Learning Repository. https://doi.org/10.24432/C5XW20 | CC BY 4.0 |
 | Palmer Penguins | Horst, A. M., Hill, A. P. & Gorman, K. B. (2020). palmerpenguins R package. https://allisonhorst.github.io/palmerpenguins/ | CC0 |
 
+## API
+
+`make api` starts the HTTP API on `http://127.0.0.1:8000` (`API_HOST` and `API_PORT` change it); the generated documentation is at `/docs`. Every request uploads its own dataset (CSV or Parquet), and the server keeps nothing between requests:
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/profile
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/suggest-rules
+curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@examples/rules/penguins.json http://127.0.0.1:8000/check
+```
+
+`/suggest-rules` uses the compact profile by default; `-F mode=tools` lets the model explore the data with tools first, which in the evaluation found about as many errors for several times the tokens (see [`docs/metrics.md`](docs/metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 15 seconds for `/suggest-rules` on Penguins with `qwen3.5:9b`.
+
 ## License
 
 [MIT](LICENSE)
