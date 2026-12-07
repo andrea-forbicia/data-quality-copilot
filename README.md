@@ -1,107 +1,141 @@
 # Data Quality Copilot
 
-An LLM-powered assistant that profiles a dataset, proposes data quality rules as validated structured output, runs them and explains the anomalies it finds. It runs fully locally with [Ollama](https://ollama.com).
+An LLM-powered assistant that profiles a dataset, proposes data quality rules as validated structured output, runs them and explains the anomalies it finds. It runs fully locally with [Ollama](https://ollama.com), and an evaluation on datasets with known errors measures how good the proposed rules are.
 
-> **Status:** work in progress. Phases 1 (profiling, rule engine and report, no AI) and 2 (LLM with validated structured output, retries, call log and explanations) are complete; next is phase 3, tool calling. See [`docs/roadmap.md`](docs/roadmap.md).
+## The problem
+
+Every table that feeds a report or a model needs checks: no nulls where a value is required, numbers in a plausible range, categories from a known list. Writing those checks by hand for every new dataset is slow, and the ones nobody thought of are the ones that let bad data through.
+
+An LLM can read a profile of the data and propose the checks, but its output cannot be trusted as it is: it may invent columns, write malformed rules or answer with text that is not a rule at all. Running code an LLM wrote on your data is not an option either.
+
+Data Quality Copilot lets the LLM propose rules only from a fixed catalog, validates every answer with Pydantic before anything runs, executes the rules with its own code, and measures on datasets with injected errors how many of those errors the proposed rules catch.
 
 ## How it works
 
-```
-dataset (CSV / Parquet / DuckDB)
-  → profiling
-  → LLM with tool calling
-  → JSON rules validated with Pydantic
-  → rule execution
-  → report with explained anomalies
-```
-
-The LLM never executes code. It can only propose rules from a fixed catalog (`not_null`, `unique`, `range`, `allowed_values`, `regex`, `type`, `row_count`), and every response is validated against a Pydantic schema before anything runs. Every LLM call is logged, and an evaluation suite measures how many injected errors the proposed rules catch across different models.
-
-## Stack
-
-Python 3.12, uv, Ollama, Pydantic v2, FastAPI, Docker, pytest, ruff, black, GitHub Actions.
-
-## Getting started
-
-Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2).
-
-```bash
-make setup   # create .venv, install dependencies and git hooks
-make lint    # ruff + black checks
-make test    # unit tests
-make coverage  # unit tests with branch coverage, line by line
+```mermaid
+flowchart LR
+    D[("Dataset<br/>CSV, Parquet, DuckDB")] --> P["Profiling<br/>(Polars)"]
+    P -- compact profile --> L["LLM on Ollama<br/>proposes rules"]
+    L -. "tools mode" .-> T["Tools<br/>profile_column, sample_rows, test_rule"]
+    T -. reads .-> D
+    L -- JSON --> V{"Pydantic<br/>validation"}
+    V -- "invalid: retry with the errors" --> L
+    V -- valid rules --> E["Rule engine<br/>(Polars)"]
+    D --> E
+    E -- violations --> R["Report<br/>Markdown or JSON"]
+    R -- failed rules --> X["LLM explains<br/>each failed rule"]
+    X --> R
+    L & X -. every call .-> G[("JSONL call log")]
 ```
 
-Run `make` to list all targets.
+- **The LLM never executes code.** It can only propose rules from a fixed catalog: `not_null`, `unique`, `range`, `allowed_values`, `regex`, `type` and `row_count`. A rule is data, never code: the engine that runs it is plain Polars code, with no `eval`, `exec` or generated SQL.
+- **Every answer is validated.** The JSON must match a Pydantic schema and name existing columns. An invalid rule goes back to the model with its errors, up to `DQ_MAX_ATTEMPTS` calls; rules still invalid are dropped and reported.
+- **Two ways to propose rules.** By default the model reads a compact profile of the dataset. In `tools` mode it first explores the data with tool calls (column details, sample rows, trying a rule) within fixed limits on calls and context, then writes its rules.
+- **Every LLM call is logged** to a JSONL file: model, prompt, response, latency, tokens and validation outcome.
+- **The same pipeline runs from the command line, a FastAPI service and the evaluation**, so the measured numbers describe the code the API serves.
 
-On every pull request, [GitHub Actions](.github/workflows/ci.yml) runs the lint and the unit tests and, in parallel, builds the Docker image and starts it to check that `/health` answers.
+## Quick start
 
-The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](.env.example) to `.env` to change them.
-
-## Data
-
-`make data` downloads the public datasets listed in [`data/sources.toml`](data/sources.toml) into `data/raw/`, verifies their SHA-256 checksums and converts Excel files and the headerless Adult CSV to Parquet.
-
-`make inject` writes copies of the datasets with known errors into `eval/data/` (nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows), with the list of every injected error. The errors are configured in [`eval/injection.toml`](eval/injection.toml) with a fixed seed; [`eval/injected.json`](eval/injected.json) holds the counts and checksums, so a run that leaves it unchanged produced identical files.
-
-`make eval` then asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`; it then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. `make score EVAL_OUT=<folder>` scores saved runs again without calling the LLM. The results are committed with their call logs; the measured numbers are in [`docs/metrics.md`](docs/metrics.md). It needs Ollama with the three models pulled.
-
-To see the compact profile the LLM reads for a dataset:
-
-```bash
-uv run python -m dq_copilot.profiling data/raw/penguins/penguins.csv --null-values NA
-```
-
-To run a hand-written rule file and get the violations report (Markdown by default, `--format json` for the structured version):
-
-```bash
-uv run python -m dq_copilot.report data/raw/penguins/penguins.csv examples/rules/penguins.json --null-values NA
-uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json
-```
-
-Add `--explain` to have the local LLM (Ollama, model from `DQ_MODEL`) explain every failed rule from its example rows. The explanations are added to the report, and every LLM call is appended to `logs/llm_calls.jsonl`:
-
-```bash
-uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json --explain
-```
-
-| Dataset | Source | License |
-| --- | --- | --- |
-| Online Retail | Chen, D. (2015). UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33 | CC BY 4.0 |
-| Adult | Becker, B. & Kohavi, R. (1996). UCI Machine Learning Repository. https://doi.org/10.24432/C5XW20 | CC BY 4.0 |
-| Palmer Penguins | Horst, A. M., Hill, A. P. & Gorman, K. B. (2020). palmerpenguins R package. https://allisonhorst.github.io/palmerpenguins/ | CC0 |
-
-## API
-
-`make api` starts the HTTP API on `http://127.0.0.1:8000` (`API_HOST` and `API_PORT` change it); the generated documentation is at `/docs`. Every request uploads its own dataset (CSV or Parquet), and the server keeps nothing between requests:
-
-```bash
-curl http://127.0.0.1:8000/health
-curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/profile
-curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:8000/suggest-rules
-curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@examples/rules/penguins.json http://127.0.0.1:8000/check
-```
-
-`/suggest-rules` uses the compact profile by default; `-F mode=tools` lets the model explore the data with tools first, which in the evaluation found about as many errors for several times the tokens (see [`docs/metrics.md`](docs/metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 15 seconds for `/suggest-rules` on Penguins with `qwen3.5:9b`.
-
-Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
-
-## Docker
-
-The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker:
+With Docker and an NVIDIA GPU ([NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), from a clone of the repository:
 
 ```bash
 make compose-up-gpu
 ```
 
+The first start pulls `qwen3.5:9b` (6.6 GB) into a Docker volume. Then ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
+
 ```bash
-make compose-down
+curl -s -F file=@data.csv http://127.0.0.1:8000/suggest-rules | jq .rules > rules.json
 ```
 
-`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host.
+Run them, on the same file or on a new batch, with an LLM explanation of every failed rule:
 
-The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run.
+```bash
+curl -F file=@data.csv -F rules=@rules.json -F explain=true http://127.0.0.1:8000/check
+```
+
+The interactive API documentation is at `http://127.0.0.1:8000/docs`; `make compose-down` stops everything. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower.
+
+To run it without Docker, with [uv](https://docs.astral.sh/uv/) and Ollama installed:
+
+```bash
+make setup
+```
+
+```bash
+ollama pull qwen3.5:9b
+```
+
+```bash
+make api
+```
+
+[`docs/usage.md`](docs/usage.md) covers everything else: the public datasets, the command line, the evaluation, the configuration and the API errors.
+
+## Sample report
+
+`qwen3.5:9b` proposed eight rules on the [Palmer Penguins](https://allisonhorst.github.io/palmerpenguins/) dataset ([`examples/rules/penguins_llm.json`](examples/rules/penguins_llm.json)). Run on a new batch of the same data with injected errors, four of them fail. An excerpt of the [full report](examples/reports/penguins_llm.md), which also lists example rows for every failed rule:
+
+> 349 rows, 8 columns. 8 rules: 4 passed, 4 failed, 0 errors.
+>
+> | # | Rule | Column | Parameters | Outcome | Violating rows |
+> | --- | --- | --- | --- | --- | --- |
+> | 1 | allowed_values | species | values=Adelie, Gentoo, Chinstrap | passed | 0 (0.00%) |
+> | 2 | allowed_values | island | values=Biscoe, Dream, Torgersen | **failed** | 5 (1.43%) |
+> | 3 | range | bill_length_mm | min=32.1, max=59.6 | passed | 0 (0.00%) |
+> | 4 | range | bill_depth_mm | min=13.1, max=21.5 | passed | 0 (0.00%) |
+> | 5 | range | flipper_length_mm | min=172, max=231 | **failed** | 5 (1.43%) |
+> | 6 | range | body_mass_g | min=2700, max=6300 | **failed** | 5 (1.43%) |
+> | 7 | allowed_values | sex | values=male, female | **failed** | 5 (1.43%) |
+> | 8 | range | year | min=2007, max=2009 | passed | 0 (0.00%) |
+>
+> **2. allowed_values on island: 5 (1.43%) violating rows**
+>
+> - **What:** Some penguins are recorded on islands like 'Atlantis', 'biscoe', or 'Torgersen Island', which do not match the expected values of 'Biscoe', 'Dream', or 'Torgersen'.
+> - **Likely cause:** Data entry inconsistencies, such as typos (e.g., 'biscoe' vs 'Biscoe'), extra words (e.g., 'Torgersen Island'), or fictional names ('Atlantis') were introduced during data collection or cleaning.
+> - **Suggestion:** Standardize the island names by trimming whitespace and removing suffixes like 'Island', then update the rule to include valid variations or correct the source data.
+
+## Evaluation results
+
+Three public datasets (Penguins, Adult, Online Retail) with errors injected cell by cell from a fixed seed: nulls, out-of-range values, wrong formats and unexpected categories. Each of the three models proposed rules on each dataset, with and without tools, five times with a different seed: 90 runs. Values are averaged over the datasets, then mean ± standard deviation over the five seeds.
+
+| Model | Mode | Recall | False alarm rate | Valid at 1st attempt | Tokens per run | Seconds per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.5:9b` | profile | 0.70 ± 0.05 | 0.33 | 100% | 3,514 | 17.7 |
+| `qwen3.5:9b` | tools | 0.67 ± 0.03 | 0.24 | 100% | 11,700 | 28.0 |
+| `gemma4:12b` | profile | 0.64 ± 0.03 | 0.12 | 100% | 3,418 | 8.9 |
+| `gemma4:12b` | tools | 0.61 ± 0.05 | 0.08 | 100% | 21,489 | 16.5 |
+| `llama3.1:8b` | profile | 0.66 ± 0.19 | 0.26 | 100% | 2,953 | 9.9 |
+| `llama3.1:8b` | tools | 0.28 ± 0.12 | 0.18 | 87% | 7,107 | 16.7 |
+
+**Recall** is the share of injected errors flagged by a proposed rule; the **false alarm rate** is the share of proposed rules that fail on the source dataset, before injection. Ollama 0.40.19 on an RTX 4060 Ti 16 GB.
+
+- **Prompt v2 came from an error analysis** of the first evaluation and raised the recall of five combinations out of six: `qwen3.5:9b` went from 0.51 to 0.70 without tools and from 0.37 to 0.67 with tools.
+- **Tools do not pay off yet:** with tools the recall is close to the one without (0.67 against 0.70 for `qwen3.5:9b`) for 3.3 times the tokens, and `llama3.1:8b` does much worse with them. The API therefore uses the compact profile by default.
+- **`gemma4:12b` raises the fewest false alarms** and is the fastest; `qwen3.5:9b` has the highest mean recall.
+
+Every number comes from a committed folder of `eval/results/` and can be recomputed without calling the LLM. The results by dataset, the v1 to v2 comparison and the setup are in [`docs/metrics.md`](docs/metrics.md).
+
+## Limitations
+
+- **Small evaluation:** three datasets and synthetic errors of five kinds. Prompt v2 was written after looking at the misses on these same datasets, so the gain may be smaller on other data.
+- **The false alarm rate is an upper bound:** a correct rule that catches an error already present in the source dataset counts as a false alarm.
+- **Rules learned from one batch fit that batch:** the model takes ranges and allowed values from the profile, so the rules pass on the data they came from and are meant for the data that arrives next. A legitimate new value is flagged too.
+- **A fixed catalog of seven rule types:** no rules across columns or tables, no checks over time; duplicate rows are not caught, because `unique` checks one column.
+- **The explanations are written by an LLM** from a few example rows. They are a starting point to check, not a diagnosis.
+- **A local, single-user service:** synchronous requests of 10 to 30 seconds, no authentication, one model per server and uploads up to 50 MB by default.
+
+## Documentation
+
+- [`docs/usage.md`](docs/usage.md): commands, configuration, datasets, evaluation, API and Docker.
+- [`docs/metrics.md`](docs/metrics.md): every measured number.
+- [`docs/decisions.md`](docs/decisions.md): every technical choice with its rationale and the rejected alternatives.
+- [`docs/roadmap.md`](docs/roadmap.md): phases and steps of the project.
+
+## Stack
+
+Python 3.12, uv, Polars, Ollama (`qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b`), Pydantic v2, FastAPI, Docker Compose, pytest, ruff, black, GitHub Actions. No LLM framework: the tool calling loop, the retries and the call log are written directly on the `ollama` client.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The datasets keep their own licenses, listed in [`docs/usage.md`](docs/usage.md#data).

@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 5 - API, Docker and documentation
-- **Last completed step:** 5.5
-- **Next step:** 5.6
+- **Last completed step:** 5.6
+- **Next step:** 5.7
 - **Open notes:** none.
 
 ## How to work with me
@@ -136,7 +136,8 @@ data/
   raw/         downloaded files (git-ignored)
 prompts/       versioned prompts
 logs/          JSONL log of every LLM call (git-ignored)
-examples/rules/ hand-written JSON rule files for the demo datasets
+examples/rules/ JSON rule files for the demo datasets, hand-written or proposed by the LLM
+examples/reports/ sample report of the README
 eval/          injection config and summary; data/ with injected errors (git-ignored); results
 tests/
 docs/          reference documents (see below)
@@ -149,3 +150,4 @@ Read only when needed.
 - `docs/roadmap.md`: phases, steps and checklists. Read only the current phase.
 - `docs/decisions.md`: technical choices with rationale and rejected alternatives; also my study material for interviews, so explain the reasoning clearly.
 - `docs/metrics.md`: real measured numbers.
+- `docs/usage.md`: full usage reference (commands, configuration, datasets, evaluation, API, Docker); the README keeps only the overview.
