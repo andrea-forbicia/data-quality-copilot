@@ -34,6 +34,8 @@ make coverage  # unit tests with branch coverage, line by line
 
 Run `make` to list all targets.
 
+On every pull request, [GitHub Actions](.github/workflows/ci.yml) runs the lint and the unit tests and, in parallel, builds the Docker image and starts it to check that `/health` answers.
+
 The LLM settings (Ollama URL, model, timeout) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](.env.example) to `.env` to change them.
 
 ## Data

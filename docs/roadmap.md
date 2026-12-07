@@ -85,7 +85,7 @@ Result: a service that starts with one command and a README that can be understo
 - [x] 5.2 Limits on uploaded files (size, format) and error handling.
 - [x] 5.3 Dockerfile and `docker-compose.yml` with the API and Ollama.
 - [x] 5.4 API tests with pytest and TestClient.
-- [ ] 5.5 GitHub Actions: lint, tests, Docker image build.
+- [x] 5.5 GitHub Actions: lint, tests, Docker image build.
 - [ ] 5.6 README: problem, architecture (Mermaid diagram), startup in a few commands, sample report, evaluation results table, limitations.
 - [ ] 5.7 Demo GIF or short video.
 - [ ] 5.8 Update the CV (`PlushCV.tex`): GitHub line in the Contact section and a bullet about the project with real numbers taken from `docs/metrics.md`.
