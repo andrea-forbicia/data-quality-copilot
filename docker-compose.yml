@@ -1,0 +1,49 @@
+# The API and Ollama on the CPU, on any machine with Docker (D43).
+# With an NVIDIA GPU add docker-compose.gpu.yml (`make compose-up-gpu`).
+# Compose reads DQ_MODEL and API_PORT from the shell or from .env.
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.19
+    volumes:
+      - ollama_models:/root/.ollama
+    # No published port: the API reaches it on the Compose network, so it does
+    # not clash with an Ollama on the host (D44).
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # One-shot: pulls the model into the volume, then exits (D44).
+  ollama-pull:
+    image: ollama/ollama:0.40.19
+    entrypoint: ["ollama", "pull", "${DQ_MODEL:-qwen3.5:9b}"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    image: data-quality-copilot-api:latest
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Overrides the localhost URL of .env: inside Compose Ollama is a service.
+      DQ_OLLAMA_URL: http://ollama:11434
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  ollama_models:

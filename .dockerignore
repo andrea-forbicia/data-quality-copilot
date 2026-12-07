@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies is needed: pyproject.toml, uv.lock, README.md,
+# src/ and prompts/. Everything else stays out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!prompts/
+**/__pycache__/
