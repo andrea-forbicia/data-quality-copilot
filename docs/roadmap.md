@@ -77,11 +77,11 @@ Result: real numbers on how well the assistant works, across models and approach
 Result: a service that starts with one command and a README that can be understood in two minutes.
 
 **Build**
-- [ ] 5.1 FastAPI API:
-  - [ ] 5.1.1 `/health`.
-  - [ ] 5.1.2 `/profile`: uploads a file and returns the profile.
-  - [ ] 5.1.3 `/suggest-rules`: proposes rules.
-  - [ ] 5.1.4 `/check`: runs the rules and returns the report.
+- [x] 5.1 FastAPI API:
+  - [x] 5.1.1 `/health`.
+  - [x] 5.1.2 `/profile`: uploads a file and returns the profile.
+  - [x] 5.1.3 `/suggest-rules`: proposes rules.
+  - [x] 5.1.4 `/check`: runs the rules and returns the report.
 - [ ] 5.2 Limits on uploaded files (size, format) and error handling.
 - [ ] 5.3 Dockerfile and `docker-compose.yml` with the API and Ollama.
 - [ ] 5.4 API tests with pytest and TestClient.
