@@ -898,3 +898,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - Hand-written rules: the command already documented and a report with only real anomalies, but the rule proposal, the central part of the project, would not appear.
+
+## D50 - Results in the README: the v2 table by model and mode only (2026-12-07, step 5.6)
+
+**Context:** step 5.6 asks for the evaluation results table in the README. `docs/metrics.md` holds several: the current v2 results by model and mode and by dataset, the comparison of prompts v1 and v2, the v1 results and the temperature 0 baseline.
+
+**Decision:** the README shows only the v2 table by model and mode (recall, false alarm rate, valid answers at the first attempt, tokens and seconds per run), a few sentences on what it says, including the gain of v2 over v1 with its measured numbers, and a link to `docs/metrics.md` for everything else.
+
+**Rationale:**
+- Six rows answer the first question of a reader: which model, with or without tools, and at what cost.
+- The gain from the error analysis stays visible in one sentence, without a second wide table that would make the README harder to read in two minutes.
+- One source for the details: the other tables live only in `docs/metrics.md`, so they cannot drift apart.
+
+**Rejected:**
+- The v2 table and the v1 to v2 comparison table: it shows the whole improvement loop, but two wide tables lengthen the README and dilute its first reading.
