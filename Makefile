@@ -3,6 +3,8 @@
 
 # A new folder for each evaluation; `make score EVAL_OUT=...` scores an old one.
 EVAL_OUT ?= eval/results/$(shell date -u +%Y%m%dT%H%M%SZ)
+API_HOST ?= 127.0.0.1
+API_PORT ?= 8000
 
 help: ## Show the available targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -34,6 +36,5 @@ eval: ## Ask every model for rules on every dataset, then score them (needs Olla
 score: ## Score saved evaluation runs again, no LLM call (EVAL_OUT=folder)
 	uv run python -m dq_copilot.evaluation.score $(EVAL_OUT)
 
-api: ## Run the API locally
-	@echo "Not implemented yet: the API arrives in phase 5." >&2
-	@exit 1
+api: ## Run the API locally on API_HOST:API_PORT (default 127.0.0.1:8000), docs at /docs
+	uv run uvicorn --factory dq_copilot.api.app:create_app --host $(API_HOST) --port $(API_PORT)
