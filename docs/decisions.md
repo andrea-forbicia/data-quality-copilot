@@ -869,3 +869,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - Build only: what the roadmap asks for, and a shorter job, but an image that builds and does not start would pass the CI.
+
+## D48 - README layout: a short README and the usage reference in docs/usage.md (2026-12-07, step 5.6)
+
+**Context:** step 5.6 asks for a README that can be understood in two minutes: the problem, the architecture, startup in a few commands, a sample report, the evaluation results and the limitations. The README so far was mostly a usage manual (data, CLI commands, evaluation, API, Docker), and adding the new sections to it would bring it to about 200 lines.
+
+**Decision:** the README holds only what a first reader needs: the problem, a Mermaid diagram of the architecture, the quick start, a sample report, the results table and the limitations. The detailed usage (datasets, CLI commands, evaluation commands, API endpoints and errors, Docker Compose) moves to `docs/usage.md`, linked from the README.
+
+**Rationale:**
+- The first reader, often someone screening the project, sees what it does and what it measured without scrolling past a wall of commands.
+- It follows the layout the repository already has: reference material lives in `docs/` (`metrics.md`, `decisions.md`), the README points to it.
+- The usage reference keeps every command in one place for whoever wants to run the project.
+
+**Rejected:**
+- A single README with the new sections on top and the manual below: everything in one file and no link to follow, but about 200 lines where the two-minute part mixes with the reference.
