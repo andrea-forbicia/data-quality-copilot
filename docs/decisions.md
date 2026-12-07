@@ -778,3 +778,17 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Rejected:**
 - A single stage on `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`: a shorter Dockerfile, but uv and its cache stay in the image the service runs from.
+
+## D42 - Docker Engine inside WSL2, with the NVIDIA Container Toolkit (2026-12-07, step 5.3)
+
+**Context:** step 5.3 needs Docker and Docker Compose on the development machine (Windows with WSL2, Ubuntu with systemd), and the Ollama container needs the RTX 4060 Ti. Docker was not installed.
+
+**Decision:** Docker Engine (`docker-ce`) and the Compose plugin installed from Docker's apt repository inside the WSL2 distribution, and the NVIDIA Container Toolkit configured as a Docker runtime (`nvidia-ctk runtime configure --runtime=docker`), so that Compose can reserve the GPU.
+
+**Rationale:**
+- Open source and the same setup as a Linux server: what runs here runs the same way in CI and on a host without Windows.
+- Lighter than a Windows application that is always running, and no licence terms to check.
+- Every piece is visible (apt repository, systemd service, `docker` group, GPU runtime), so it can be explained.
+
+**Rejected:**
+- Docker Desktop for Windows with the WSL2 backend: one installer that brings Compose and GPU support, but a heavy closed application outside WSL2, with a licence that is free only for personal use and small companies.
