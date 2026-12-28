@@ -1,6 +1,6 @@
 """Tests for the column profile, on small purpose-built DataFrames."""
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -107,3 +107,54 @@ def test_read_dataset_null_markers(tmp_path: Path) -> None:
     df = read_dataset(path, null_values=["NA"])
     assert df.schema["mass"] == pl.Int64
     assert df["mass"].null_count() == 1
+
+
+def read_csv(tmp_path: Path, text: str, **kwargs: list[str]) -> pl.DataFrame:
+    path = tmp_path / "data.csv"
+    path.write_text(text)
+    return read_dataset(path, **kwargs)
+
+
+def test_codes_with_leading_zeros_stay_text(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, "zip,qty,price\n20832,0,0.5\n00123,10,1.5\n,2,\n")
+
+    assert df["zip"].to_list() == ["20832", "00123", None]
+    # A plain 0 and 0.5 are numbers, not codes.
+    assert df.schema["qty"] == pl.Int64
+    assert df.schema["price"] == pl.Float64
+
+
+def test_iso_dates_are_recognized(tmp_path: Path) -> None:
+    df = read_csv(
+        tmp_path,
+        "day,space,t\n2024-01-05,2024-01-05 10:30:00,2024-01-05T10:30\n,,\n"
+        "2024-02-29,2024-02-29 00:00:00.5,2024-02-29T23:59\n",
+    )
+
+    assert df.schema["day"] == pl.Date
+    assert df["day"].to_list() == [date(2024, 1, 5), None, date(2024, 2, 29)]
+    for name in ("space", "t"):
+        assert df[name][0] == datetime(2024, 1, 5, 10, 30)
+        assert df[name].null_count() == 1
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["2024-01-05", "2024-02-30"],  # an impossible date
+        ["2024-01-05", "unknown"],
+        ["03/04/2024", "13/05/2024"],  # day or month first: ambiguous
+        ["2024-01-05T10:30:00Z", "2024-01-06T10:30:00Z"],  # a time zone
+        ["2024-01-05", "2024-01-06 10:30:00"],  # mixed
+    ],
+)
+def test_other_dates_stay_text(tmp_path: Path, values: list[str]) -> None:
+    df = read_csv(tmp_path, "day\n" + "\n".join(values) + "\n")
+
+    assert df["day"].to_list() == values
+
+
+def test_null_markers_do_not_hide_dates_and_codes(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, "day,zip\n2024-01-05,00123\nNA,NA\n", null_values=["NA"])
+
+    assert df.rows() == [(date(2024, 1, 5), "00123"), (None, None)]
