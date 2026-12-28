@@ -144,6 +144,29 @@ def test_range_date_bound_on_datetime_column() -> None:
     assert rows_of(result) == [1]
 
 
+def test_range_date_bounds_include_the_whole_day() -> None:
+    times = [
+        datetime(2011, 12, 8, 23, 59),
+        datetime(2011, 12, 9),
+        datetime(2011, 12, 9, 12, 50),
+        datetime(2011, 12, 10),
+        None,
+    ]
+    day = {"min": "2011-12-09", "max": "2011-12-09"}
+
+    for zone in (None, "UTC"):
+        df = pl.DataFrame({"t": pl.Series(times).dt.replace_time_zone(zone)})
+        assert rows_of(check(df, rule="range", column="t", **day)) == [0, 3]
+
+
+def test_range_datetime_max_stays_exact() -> None:
+    df = pl.DataFrame({"t": [datetime(2011, 12, 9), datetime(2011, 12, 9, 12, 50)]})
+
+    result = check(df, rule="range", column="t", max="2011-12-09T00:00:00")
+
+    assert rows_of(result) == [1]
+
+
 # allowed_values
 
 

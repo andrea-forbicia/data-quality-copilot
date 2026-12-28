@@ -10,7 +10,7 @@ missing value is never counted twice.
 """
 
 import sys
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -95,6 +95,12 @@ def _range_expr(rule: RangeRule, kind: LogicalType | None) -> pl.Expr:
     else:
         _require(kind, NUMERIC, "range with numeric bounds")
     column = pl.col(rule.column)
+    is_day = isinstance(bound, date) and not isinstance(bound, datetime)
+    if kind == LogicalType.DATETIME and is_day:
+        # A date bound means the whole day (D54): Polars would read it as
+        # midnight, and a max would flag the rest of that day. min and max are
+        # of the same kind, so one bound tells for both.
+        column = column.dt.date()
     # Polars treats NaN as larger than every number, so without this NaN would
     # break a max bound but pass a min bound. NaN is in no range: it violates.
     outside = column.is_nan() if kind == LogicalType.FLOAT else pl.lit(False)
