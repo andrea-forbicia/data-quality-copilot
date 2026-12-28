@@ -4,7 +4,7 @@ Read only the current phase (shown under "Current status" in `CLAUDE.md`).
 
 Legend: `[ ]` to do, `[x]` done. Each phase ends with a verifiable result and is closed when its "Build" checklist is complete. The rationale behind each choice is in `docs/decisions.md`.
 
-Priority: phases 0-4 make up the minimum presentable project; phase 5 completes it; phase 6 is optional.
+Priority: phases 0-4 make up the minimum presentable project; phase 5 completes it.
 
 ## Phase 0 - Setup
 Result: a tidy repository with green CI and the initial decisions written down.
@@ -89,11 +89,3 @@ Result: a service that starts with one command and a README that can be understo
 - [x] 5.6 README: problem, architecture (Mermaid diagram), startup in a few commands, sample report, evaluation results table, limitations.
 - [x] 5.7 Demo GIF or short video.
 - [x] 5.8 Update the CV (`PlushCV.tex`): GitHub line in the Contact section and a bullet about the project with real numbers taken from `docs/metrics.md`.
-
-## Phase 6 - Extensions (optional)
-Only after phase 5, one at a time.
-
-**Build**
-- [ ] 6.1 Export the rules in the configuration format of my `config-driven-etl` project, to use them as checks in the pipeline.
-- [ ] 6.2 Minimal Streamlit interface to upload a file and view the report.
-- [ ] 6.3 Comparison with an API-hosted model (only with my explicit confirmation, because of the cost).
