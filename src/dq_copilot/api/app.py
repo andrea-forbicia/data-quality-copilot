@@ -2,8 +2,11 @@
 
 Every request carries its own file: the server keeps nothing between two
 requests. The endpoints are plain ``def`` functions, because the work under them
-(Polars, the ``ollama`` client) is blocking: FastAPI runs them in a thread pool,
-so a slow LLM call does not stop the server from answering ``/health``.
+(Polars, the ``ollama`` client) is blocking: FastAPI runs them in a thread pool.
+``/health`` is ``async`` instead: it needs no thread, so it answers even when slow
+LLM calls hold every thread of the pool.
+
+The app does not start if the call log cannot be written (D57).
 
 Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see
 ``upload_limit``), a file that is not ``.csv`` or ``.parquet`` 415, a file or
@@ -19,7 +22,8 @@ Run it with ``make api``, then open ``/docs`` for the generated documentation.
 import logging
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -34,6 +38,7 @@ from dq_copilot.api.upload_limit import UploadLimitMiddleware
 from dq_copilot.llm.call_log import CallLog
 from dq_copilot.llm.client import LlmError, OllamaClient
 from dq_copilot.llm.suggest import Mode, prompt_id, suggest_rules
+from dq_copilot.logical_types import json_safe
 from dq_copilot.profiling.profile import (
     DatasetProfile,
     profile_dataframe,
@@ -106,7 +111,14 @@ def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame
             shutil.copyfileobj(file.file, copy)
         try:
             df = read_dataset(path, null_values)
-        except (pl.exceptions.PolarsError, OSError, ValueError) as error:
+        except (
+            pl.exceptions.PolarsError,
+            # Some corrupted Parquet files make the Rust code of Polars panic: it
+            # is a BaseException, which `except Exception` would not catch.
+            pl.exceptions.PanicException,
+            OSError,
+            ValueError,
+        ) as error:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{name}: cannot be read as {suffix[1:].upper()}: {error}",
@@ -119,9 +131,20 @@ def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame
 
 
 def read_rules(file: UploadFile) -> RuleSet:
-    """Validate an uploaded rule file; its errors answer like FastAPI's own 422."""
+    """Validate an uploaded rule file; its errors answer like FastAPI's own 422.
+
+    A byte order mark is accepted; another encoding, such as the UTF-16 that ``>``
+    writes in Windows PowerShell, gets 422.
+    """
     try:
-        return RuleSet.model_validate_json(file.file.read())
+        text = file.file.read().decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"{file.filename or 'the rule file'}: not UTF-8 text",
+        ) from error
+    try:
+        return RuleSet.model_validate_json(text)
     except ValidationError as error:
         raise RequestValidationError(
             [_located(e) for e in error.errors(include_url=False)]
@@ -132,9 +155,14 @@ def _located(error: Any) -> dict[str, Any]:
     """A Pydantic error placed in the ``rules`` part, with a readable context.
 
     The context of a validator error holds the exception itself, which JSON
-    cannot encode (FastAPI would write ``{}``): keep its message instead.
+    cannot encode (FastAPI would write ``{}``): keep its message instead. The
+    input can be NaN or infinity, which JSON cannot encode either.
     """
-    located = {**error, "loc": ("body", "rules", *error["loc"])}
+    located = {
+        **error,
+        "loc": ("body", "rules", *error["loc"]),
+        "input": json_safe(error["input"]),
+    }
     if "ctx" in error:
         located["ctx"] = {key: str(value) for key, value in error["ctx"].items()}
     return located
@@ -160,7 +188,20 @@ def create_app(
 ) -> FastAPI:
     """Build the app; tests pass their settings and a client with a fake Ollama."""
     settings = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            CallLog(settings.llm_log_path).check_writable()
+        except OSError as error:
+            raise RuntimeError(
+                f"the LLM call log cannot be written: {error}. Check who owns the "
+                "folder of DQ_LLM_LOG_PATH"
+            ) from error
+        yield
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Data Quality Copilot",
         summary="Profile a dataset, let a local LLM suggest data quality rules, "
         "run them and explain the violations.",
@@ -178,7 +219,7 @@ def create_app(
         )
 
     @app.get("/health")
-    def health() -> Health:
+    async def health() -> Health:
         """The API is running."""
         return Health()
 

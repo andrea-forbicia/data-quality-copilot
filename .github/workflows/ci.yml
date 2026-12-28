@@ -44,6 +44,10 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
+      # As `make` does: the container writes in logs/ as the user of the host (D57).
+      - name: User of the host
+        run: echo "HOST_UID=$(id -u)" >> "$GITHUB_ENV"
+
       # Layers are kept in the GitHub Actions cache; mode=max also keeps those
       # of the builder stage. load makes the image available to `docker run`.
       - name: Build the API image
@@ -53,11 +57,14 @@ jobs:
           push: false
           load: true
           tags: ${{ env.IMAGE }}
+          build-args: UID=${{ env.HOST_UID }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Start the container
-        run: docker run --detach --name api --publish 127.0.0.1:8000:8000 "$IMAGE"
+        run: >
+          docker run --detach --name api --publish 127.0.0.1:8000:8000
+          --volume "$PWD/logs:/app/logs" "$IMAGE"
 
       # Wait for the HEALTHCHECK of the Dockerfile, then call /health ourselves.
       - name: Smoke test /health
@@ -71,6 +78,10 @@ jobs:
           done
           [ "$status" = healthy ]
           curl --fail --silent --show-error http://127.0.0.1:8000/health
+
+      # Created at start-up, in the logs/ folder of a fresh clone.
+      - name: The call log is on the host
+        run: test -w logs/llm_calls.jsonl
 
       - name: Container logs
         if: failure()

@@ -5,6 +5,8 @@
 EVAL_OUT ?= eval/results/$(shell date -u +%Y%m%dT%H%M%SZ)
 API_HOST ?= 127.0.0.1
 API_PORT ?= 8000
+# The API image runs as this user, so that it can write in logs/ (D57).
+export HOST_UID ?= $(shell id -u)
 COMPOSE_GPU = docker compose -f docker-compose.yml -f docker-compose.gpu.yml
 
 help: ## Show the available targets

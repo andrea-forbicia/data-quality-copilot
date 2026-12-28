@@ -28,10 +28,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # --- Runtime ---------------------------------------------------------------
 FROM python:3.12-slim
 
-# Same UID as the first user of a Linux host, so the bind-mounted logs/ folder
-# stays writable by both.
+# The user of the host, so that the API can write in the bind-mounted logs/ folder
+# (D57): `make` passes its UID; 1000 is the first user of a Linux host.
+# --non-unique only matters for a host user that is root.
 ARG UID=1000
-RUN useradd --create-home --uid ${UID} app
+RUN useradd --create-home --non-unique --uid ${UID} app
 
 WORKDIR /app
 

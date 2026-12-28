@@ -267,4 +267,4 @@ class RuleSet(BaseModel):
 
 def load_rules(path: Path) -> RuleSet:
     """Read and validate a JSON rule file."""
-    return RuleSet.model_validate_json(path.read_text())
+    return RuleSet.model_validate_json(path.read_text("utf-8-sig"))

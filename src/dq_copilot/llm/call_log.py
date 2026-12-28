@@ -100,6 +100,15 @@ class CallLog:
         # (the API of phase 5) never interleave.
         self._lock = threading.Lock()
 
+    def check_writable(self) -> None:
+        """Raise ``OSError`` if the log cannot be written; create it if missing.
+
+        For a server, at start-up: otherwise the first request would wait for the
+        LLM and then fail to log its call.
+        """
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.open("a", encoding="utf-8").close()
+
     def write(self, record: LlmCallRecord) -> None:
         line = record.model_dump_json() + "\n"
         with self._lock:

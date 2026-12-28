@@ -487,3 +487,71 @@ def test_check_a_parquet_file_with_a_binary_column(settings: Settings) -> None:
     assert response.status_code == 200
     example = response.json()["results"][0]["examples"][0]
     assert example["values"]["blob"] == "<binary, 1 bytes>"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_a_utf_8_rule_file_is_read_with_or_without_a_mark(
+    settings: Settings, encoding: str
+) -> None:
+    client = client_for(settings, FakeOllama({}))
+    content = json.dumps(RULES).encode(encoding)
+
+    response = client.post(
+        "/check", files={**dataset(), "rules": ("rules.json", content, "")}
+    )
+
+    assert response.status_code == 200
+
+
+def test_a_rule_file_in_another_encoding_gets_422(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama({}))
+    content = json.dumps(RULES).encode("utf-16")
+
+    response = client.post(
+        "/check", files={**dataset(), "rules": ("rules.json", content, "")}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "rules.json: not UTF-8 text"
+
+
+def test_a_nan_bound_gets_422(settings: Settings) -> None:
+    client = client_for(settings, FakeOllama({}))
+    rules = {"rules": [{"rule": "range", "column": "age", "min": float("nan")}]}
+
+    response = client.post("/check", files={**dataset(), **rule_file(rules)})
+
+    assert response.status_code == 422
+    assert "NaN" in [error["input"] for error in response.json()["detail"]]
+
+
+def test_a_parquet_file_that_makes_polars_panic_gets_422(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def panic(*args: object) -> pl.DataFrame:
+        raise pl.exceptions.PanicException("assertion failed")
+
+    monkeypatch.setattr("dq_copilot.api.app.read_dataset", panic)
+    client = client_for(settings, FakeOllama({}))
+
+    response = client.post("/profile", files=dataset("d.parquet", b"corrupted"))
+
+    assert response.status_code == 422
+
+
+def test_the_app_creates_the_call_log_at_start_up(settings: Settings) -> None:
+    with client_for(settings, FakeOllama({})):
+        assert settings.llm_log_path.exists()
+
+
+def test_the_app_does_not_start_if_the_call_log_cannot_be_written(
+    settings: Settings, tmp_path: Path
+) -> None:
+    # A folder where the file should be: not writable for any user, root included.
+    (tmp_path / "calls.jsonl").mkdir()
+
+    with (
+        pytest.raises(RuntimeError, match="call log cannot be written"),
+        client_for(settings, FakeOllama({})),
+    ):
+        pass
