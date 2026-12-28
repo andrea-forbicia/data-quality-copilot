@@ -144,6 +144,29 @@ def test_range_date_bound_on_datetime_column() -> None:
     assert rows_of(result) == [1]
 
 
+def test_range_date_bounds_include_the_whole_day() -> None:
+    times = [
+        datetime(2011, 12, 8, 23, 59),
+        datetime(2011, 12, 9),
+        datetime(2011, 12, 9, 12, 50),
+        datetime(2011, 12, 10),
+        None,
+    ]
+    day = {"min": "2011-12-09", "max": "2011-12-09"}
+
+    for zone in (None, "UTC"):
+        df = pl.DataFrame({"t": pl.Series(times).dt.replace_time_zone(zone)})
+        assert rows_of(check(df, rule="range", column="t", **day)) == [0, 3]
+
+
+def test_range_datetime_max_stays_exact() -> None:
+    df = pl.DataFrame({"t": [datetime(2011, 12, 9), datetime(2011, 12, 9, 12, 50)]})
+
+    result = check(df, rule="range", column="t", max="2011-12-09T00:00:00")
+
+    assert rows_of(result) == [1]
+
+
 # allowed_values
 
 
@@ -183,6 +206,35 @@ def test_allowed_values_floats_compare_exactly() -> None:
 
     # 0.1 + 0.2 is 0.30000000000000004, not 0.3.
     assert rows_of(result) == [0]
+
+
+@pytest.mark.parametrize("huge", [10**20, 10**400, 1e300])
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.UInt64, pl.Float64, pl.Float32])
+def test_allowed_values_too_large_for_the_column(
+    huge: float, dtype: pl.DataType
+) -> None:
+    # A number the column cannot hold matches nothing; it must not raise.
+    df = pl.DataFrame({"n": [1, 2]}, schema={"n": dtype})
+
+    result = check(df, rule="allowed_values", column="n", values=[1, huge])
+
+    assert rows_of(result) == [1]
+
+
+def test_allowed_values_above_the_signed_64_bit_range() -> None:
+    df = pl.DataFrame({"n": [2**63 + 5, 7]}, schema={"n": pl.UInt64})
+
+    result = check(df, rule="allowed_values", column="n", values=[2**63 + 5])
+
+    assert rows_of(result) == [1]
+
+
+def test_allowed_values_on_a_float32_column() -> None:
+    df = pl.DataFrame({"f": [0.1, 0.2]}, schema={"f": pl.Float32})
+
+    result = check(df, rule="allowed_values", column="f", values=[0.1])
+
+    assert rows_of(result) == [1]
 
 
 def test_allowed_values_booleans_ignore_nulls() -> None:

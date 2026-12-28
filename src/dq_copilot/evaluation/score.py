@@ -1,7 +1,7 @@
 """Second phase of the evaluation: compute the metrics of saved runs, no LLM call.
 
 It reads a folder written by ``generate`` and scores each run with the metrics
-of D34: recall on the corrupted dataset, false alarms on the source, validity,
+of D34 and D53: recall on the injected errors, false alarms on the source, validity,
 tokens and latency from the run's call log. A failed run has no rules, so it
 catches nothing; it is kept in the scores, not dropped.
 
@@ -14,10 +14,12 @@ Output, in the same folder:
   seeds); and one row per dataset, model and mode over the repetitions (D36).
 
 Usage: ``python -m dq_copilot.evaluation.score DIR``. It needs ``make inject``
-(the corrupted datasets and their errors) and the source datasets.
+(the corrupted datasets and their errors) and the source datasets, and refuses
+corrupted datasets that are not the ones the runs were made on.
 """
 
 import argparse
+import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +27,7 @@ from pathlib import Path
 import polars as pl
 from pydantic import BaseModel, ConfigDict
 
+from dq_copilot.datasets import sha256_of
 from dq_copilot.evaluation.generate import (
     EvalDataset,
     GeneratedRun,
@@ -33,12 +36,13 @@ from dq_copilot.evaluation.generate import (
     read_manifest,
     read_runs,
 )
+from dq_copilot.evaluation.inject import DEFAULT_SUMMARY
 from dq_copilot.evaluation.metrics import (
     FalseAlarms,
     Recall,
     RunCalls,
     false_alarms,
-    flagged_cells,
+    newly_flagged_cells,
     recall,
     run_calls,
 )
@@ -105,15 +109,40 @@ def score_run(run: GeneratedRun, data: _Data, out: Path) -> RunScore:
         error=run.error,
         rules=len(rule_set.rules),
         rejected=len(run.rejected),
-        recall=recall(flagged_cells(data.corrupted, rule_set), data.errors),
+        recall=recall(
+            newly_flagged_cells(data.corrupted, data.source, rule_set), data.errors
+        ),
         false_alarms=false_alarms(data.source, rule_set),
         calls=summaries[0] if summaries else None,
     )
 
 
-def score(out: Path) -> list[RunScore]:
+def check_data(manifest: Manifest, injected: Path) -> None:
+    """Raise ``ValueError`` if the data on disk is not what the runs were made on.
+
+    ``injected`` is the summary written by ``make inject``. It must come from the
+    injection config of the manifest, and the files must have its checksums:
+    otherwise the numbers would be wrong with no sign of it.
+    """
+    if manifest.injection_config_sha256 is None:
+        return
+    summary = json.loads(injected.read_text("utf-8"))
+    if summary["config_sha256"] != manifest.injection_config_sha256:
+        raise ValueError(f"{injected}: not the injection config of these runs")
+    for dataset in manifest.datasets:
+        expected = summary["datasets"][dataset.name]
+        for path, key in (
+            (dataset.data, "data_sha256"),
+            (dataset.errors, "errors_sha256"),
+        ):
+            if sha256_of(path) != expected[key]:
+                raise ValueError(f"{path}: not the file in {injected}; run make inject")
+
+
+def score(out: Path, injected: Path = DEFAULT_SUMMARY) -> list[RunScore]:
     """Score every run saved in ``out``; write ``scores.jsonl`` and ``summary.md``."""
     manifest = read_manifest(out)
+    check_data(manifest, injected)
     datasets = {d.name: d for d in manifest.datasets}
     data: dict[str, _Data] = {}
     scores = []
