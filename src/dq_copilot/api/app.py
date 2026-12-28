@@ -8,12 +8,12 @@ LLM calls hold every thread of the pool.
 
 The app does not start if the call log cannot be written (D57).
 
-Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see
-``upload_limit``), a file that is not ``.csv`` or ``.parquet`` 415, a file or
-rule set that cannot be read 422, and a failure of Ollama 502, 503 or 504. Every
-error answer is ``{"detail": ...}``, the format of FastAPI's own errors. In
-``/check``, a failure of the explanations does not lose the rule results: the
-report comes back with ``explanations: []`` and the reason in
+Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see ``upload_limit``),
+and so does a Parquet file with more than ``DQ_MAX_CELLS`` cells (D58), a file that is
+not ``.csv`` or ``.parquet`` 415, a file or rule set that cannot be read 422, and a
+failure of Ollama 502, 503 or 504. Every error answer is ``{"detail": ...}``, the format
+of FastAPI's own errors. In ``/check``, a failure of the explanations does not lose the
+rule results: the report comes back with ``explanations: []`` and the reason in
 ``explanation_error``.
 
 Run it with ``make api``, then open ``/docs`` for the generated documentation.
@@ -88,14 +88,24 @@ class Suggestion(BaseModel):
     rejected: list[str]
 
 
-def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame:
+def parquet_cells(path: Path) -> int:
+    """Rows times columns of a Parquet file, from its metadata: no data is read."""
+    table = pl.scan_parquet(path)
+    rows = table.select(pl.len()).collect().item()
+    return rows * len(table.collect_schema())
+
+
+def read_upload(
+    file: UploadFile, null_values: list[str] | None, max_cells: int
+) -> pl.DataFrame:
     """Read an uploaded dataset through a temporary file, deleted at the end.
 
-    The extension of the uploaded name must be ``.csv`` or ``.parquet`` (415
-    otherwise): ``read_dataset`` picks the reader from it, so the copy keeps it.
-    A file that the reader cannot parse, or that has no rows and no columns,
-    gets 422. Polars reads eagerly, so the data stays in memory after the file
-    is gone.
+    The extension of the uploaded name must be ``.csv`` or ``.parquet`` (415 otherwise):
+    ``read_dataset`` picks the reader from it, so the copy keeps it. A file that the
+    reader cannot parse, or that has no rows and no columns, gets 422. A Parquet file
+    with more than ``max_cells`` gets 413 before its data is read: it can be a few KB on
+    disk and gigabytes in memory. A CSV file cannot, since every value takes room in it.
+    Polars reads eagerly, so the data stays in memory after the file is gone.
     """
     name = file.filename or ""
     suffix = Path(name).suffix.lower()
@@ -110,6 +120,13 @@ def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame
         with path.open("wb") as copy:
             shutil.copyfileobj(file.file, copy)
         try:
+            cells = parquet_cells(path) if suffix == ".parquet" else 0
+            if cells > max_cells:
+                raise HTTPException(
+                    status.HTTP_413_CONTENT_TOO_LARGE,
+                    f"{name}: the table has {cells:,} cells, the limit is "
+                    f"{max_cells:,}",
+                )
             df = read_dataset(path, null_values)
         except (
             pl.exceptions.PolarsError,
@@ -226,7 +243,7 @@ def create_app(
     @app.post("/profile")
     def profile(file: DatasetFile, null_values: NullValues = None) -> DatasetProfile:
         """Profile an uploaded dataset: types, nulls, distinct values, ranges."""
-        return profile_dataframe(read_upload(file, null_values))
+        return profile_dataframe(read_upload(file, null_values, settings.max_cells))
 
     @app.post("/suggest-rules")
     def suggest(
@@ -242,7 +259,7 @@ def create_app(
         ] = "profile",
     ) -> Suggestion:
         """Ask the LLM (``DQ_MODEL``) for rules on an uploaded dataset."""
-        df = read_upload(file, null_values)
+        df = read_upload(file, null_values, settings.max_cells)
         task = MODE_TASKS[mode]
         proposal = suggest_rules(
             make_client(settings),
@@ -274,7 +291,7 @@ def create_app(
         """Run a rule file on an uploaded dataset and return the report."""
         # The rules first: a broken rule file fails before the data is read.
         rule_set = read_rules(rules)
-        df = read_upload(file, null_values)
+        df = read_upload(file, null_values, settings.max_cells)
         report = build_report(file.filename or "", df, run_rules(df, rule_set))
         if explain:
             try:

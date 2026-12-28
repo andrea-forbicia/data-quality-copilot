@@ -555,3 +555,33 @@ def test_the_app_does_not_start_if_the_call_log_cannot_be_written(
         client_for(settings, FakeOllama({})),
     ):
         pass
+
+
+def test_a_parquet_file_with_too_many_cells_gets_413_without_reading_it(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: object) -> pl.DataFrame:
+        raise AssertionError("the data was read")
+
+    monkeypatch.setattr("dq_copilot.api.app.read_dataset", fail)
+    buffer = io.BytesIO()
+    pl.DataFrame({"a": range(6), "b": range(6)}).write_parquet(buffer)
+    small = settings.model_copy(update={"max_cells": 11})
+    client = client_for(small, FakeOllama({}))
+
+    response = client.post("/profile", files=dataset("d.parquet", buffer.getvalue()))
+
+    assert response.status_code == 413
+    detail = "d.parquet: the table has 12 cells, the limit is 11"
+    assert response.json()["detail"] == detail
+
+
+def test_a_parquet_file_at_the_cell_limit_is_read(settings: Settings) -> None:
+    buffer = io.BytesIO()
+    pl.DataFrame({"a": range(6), "b": range(6)}).write_parquet(buffer)
+    exact = settings.model_copy(update={"max_cells": 12})
+    client = client_for(exact, FakeOllama({}))
+
+    response = client.post("/profile", files=dataset("d.parquet", buffer.getvalue()))
+
+    assert response.status_code == 200

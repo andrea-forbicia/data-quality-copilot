@@ -103,6 +103,12 @@ class Settings(BaseSettings):
         description="Largest request body the API accepts, in MB (10^6 bytes): "
         "the uploaded dataset and rule file together (D40).",
     )
+    max_cells: int = Field(
+        default=50_000_000,
+        ge=1,
+        description="Most cells (rows times columns) of a Parquet file the API "
+        "accepts: compression can hide a huge table in a small file (D58).",
+    )
     llm_log_path: Path = Field(
         default=Path("logs/llm_calls.jsonl"),
         description="JSONL file where every LLM call is appended.",
