@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from dq_copilot.llm.agent import (
+    DROPPED_RESULT,
     AgentProposal,
     ExploreEnd,
     ExploreLimits,
@@ -92,6 +93,8 @@ def run(
     max_steps: int = 6,
     max_calls_per_step: int = 8,
     max_context_tokens: int = 6000,
+    max_answer_prompt_tokens: int = 7000,
+    df: pl.DataFrame = ORDERS,
 ) -> tuple[AgentProposal, FakeOllama]:
     # The fake reports 2000 prompt tokens and 40 output tokens for every call.
     fake = FakeOllama(*answers)
@@ -101,9 +104,10 @@ def run(
         max_steps=max_steps,
         max_calls_per_step=max_calls_per_step,
         max_context_tokens=max_context_tokens,
+        max_answer_prompt_tokens=max_answer_prompt_tokens,
     )
     proposal = propose_rules_with_tools(
-        client, prompt, ORDERS, limits, 3, CallLog(LOG_PATH)
+        client, prompt, df, limits, 3, CallLog(LOG_PATH)
     )
     return proposal, fake
 
@@ -248,6 +252,37 @@ def test_tool_results_are_counted_before_the_next_call() -> None:
     assert fake.calls[1]["format"] == rule_set_schema()
 
 
+def test_the_longest_results_are_dropped_to_leave_room_for_the_answer() -> None:
+    # A wide row: sample_rows returns far more than the profile of one column.
+    wide = pl.DataFrame({f"column_{i}": ["some text"] * 20 for i in range(30)})
+    sample = ToolCall(name="sample_rows", arguments={"n": 20})
+    profile = ToolCall(name="profile_column", arguments={"column": "column_0"})
+    answer = '{"rules": [{"rule": "not_null", "column": "column_0"}]}'
+
+    proposal, fake = run(
+        [profile, sample],
+        answer,
+        df=wide,
+        max_context_tokens=2000,
+        max_answer_prompt_tokens=3000,
+    )
+
+    assert proposal.exploration_end is ExploreEnd.CONTEXT_BUDGET
+    kept, dropped = proposal.exploration[0].results
+    sent = [m["content"] for m in fake.calls[1]["messages"] if m["role"] == "tool"]
+    assert sent == [kept.content, DROPPED_RESULT]
+    # The log still says what the tool returned, and what the model was sent.
+    explore_record, answer_record = read_call_log(LOG_PATH)
+    assert explore_record.tool_results[1].content == dropped.content
+    assert answer_record.messages == fake.calls[1]["messages"]
+
+
+def test_results_that_fit_are_not_dropped() -> None:
+    _, fake = run([PROFILE_QTY, TEST_QTY], VALID, max_context_tokens=2000)
+
+    assert DROPPED_RESULT not in [m["content"] for m in fake.calls[1]["messages"]]
+
+
 def response(prompt_tokens: int | None, output_tokens: int = 10) -> LlmResponse:
     return LlmResponse(
         model="m",
@@ -296,13 +331,16 @@ def test_limits_from_settings() -> None:
     )
 
     assert ExploreLimits.from_settings(settings) == ExploreLimits(
-        max_steps=4, max_calls_per_step=3, max_context_tokens=4915
+        max_steps=4,
+        max_calls_per_step=3,
+        max_context_tokens=4915,
+        max_answer_prompt_tokens=7424,
     )
 
 
 @pytest.mark.parametrize("field", ["max_steps", "max_calls_per_step"])
 def test_limits_must_be_positive(field: str) -> None:
-    values = {"max_steps": 1, "max_calls_per_step": 1, "max_context_tokens": 1}
+    values = dict.fromkeys(ExploreLimits.model_fields, 1)
 
     with pytest.raises(ValidationError, match=field):
         ExploreLimits(**{**values, field: 0})
