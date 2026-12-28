@@ -229,5 +229,7 @@ __marimo__/
 data/raw/
 eval/data/
 
-# LLM call log (JSONL)
-logs/
+# LLM call log (JSONL). The empty folder is committed: Docker would create a missing
+# one as root, and the API could not write in it (D57).
+logs/*
+!logs/.gitkeep

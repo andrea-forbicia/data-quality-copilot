@@ -2,15 +2,18 @@
 
 Every request carries its own file: the server keeps nothing between two
 requests. The endpoints are plain ``def`` functions, because the work under them
-(Polars, the ``ollama`` client) is blocking: FastAPI runs them in a thread pool,
-so a slow LLM call does not stop the server from answering ``/health``.
+(Polars, the ``ollama`` client) is blocking: FastAPI runs them in a thread pool.
+``/health`` is ``async`` instead: it needs no thread, so it answers even when slow
+LLM calls hold every thread of the pool.
 
-Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see
-``upload_limit``), a file that is not ``.csv`` or ``.parquet`` 415, a file or
-rule set that cannot be read 422, and a failure of Ollama 502, 503 or 504. Every
-error answer is ``{"detail": ...}``, the format of FastAPI's own errors. In
-``/check``, a failure of the explanations does not lose the rule results: the
-report comes back with ``explanations: []`` and the reason in
+The app does not start if the call log cannot be written (D57).
+
+Errors (D40): a body larger than ``DQ_MAX_UPLOAD_MB`` gets 413 (see ``upload_limit``),
+and so does a Parquet file with more than ``DQ_MAX_CELLS`` cells (D58), a file that is
+not ``.csv`` or ``.parquet`` 415, a file or rule set that cannot be read 422, and a
+failure of Ollama 502, 503 or 504. Every error answer is ``{"detail": ...}``, the format
+of FastAPI's own errors. In ``/check``, a failure of the explanations does not lose the
+rule results: the report comes back with ``explanations: []`` and the reason in
 ``explanation_error``.
 
 Run it with ``make api``, then open ``/docs`` for the generated documentation.
@@ -19,7 +22,8 @@ Run it with ``make api``, then open ``/docs`` for the generated documentation.
 import logging
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -34,6 +38,7 @@ from dq_copilot.api.upload_limit import UploadLimitMiddleware
 from dq_copilot.llm.call_log import CallLog
 from dq_copilot.llm.client import LlmError, OllamaClient
 from dq_copilot.llm.suggest import Mode, prompt_id, suggest_rules
+from dq_copilot.logical_types import json_safe
 from dq_copilot.profiling.profile import (
     DatasetProfile,
     profile_dataframe,
@@ -83,14 +88,24 @@ class Suggestion(BaseModel):
     rejected: list[str]
 
 
-def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame:
+def parquet_cells(path: Path) -> int:
+    """Rows times columns of a Parquet file, from its metadata: no data is read."""
+    table = pl.scan_parquet(path)
+    rows = table.select(pl.len()).collect().item()
+    return rows * len(table.collect_schema())
+
+
+def read_upload(
+    file: UploadFile, null_values: list[str] | None, max_cells: int
+) -> pl.DataFrame:
     """Read an uploaded dataset through a temporary file, deleted at the end.
 
-    The extension of the uploaded name must be ``.csv`` or ``.parquet`` (415
-    otherwise): ``read_dataset`` picks the reader from it, so the copy keeps it.
-    A file that the reader cannot parse, or that has no rows and no columns,
-    gets 422. Polars reads eagerly, so the data stays in memory after the file
-    is gone.
+    The extension of the uploaded name must be ``.csv`` or ``.parquet`` (415 otherwise):
+    ``read_dataset`` picks the reader from it, so the copy keeps it. A file that the
+    reader cannot parse, or that has no rows and no columns, gets 422. A Parquet file
+    with more than ``max_cells`` gets 413 before its data is read: it can be a few KB on
+    disk and gigabytes in memory. A CSV file cannot, since every value takes room in it.
+    Polars reads eagerly, so the data stays in memory after the file is gone.
     """
     name = file.filename or ""
     suffix = Path(name).suffix.lower()
@@ -105,8 +120,22 @@ def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame
         with path.open("wb") as copy:
             shutil.copyfileobj(file.file, copy)
         try:
+            cells = parquet_cells(path) if suffix == ".parquet" else 0
+            if cells > max_cells:
+                raise HTTPException(
+                    status.HTTP_413_CONTENT_TOO_LARGE,
+                    f"{name}: the table has {cells:,} cells, the limit is "
+                    f"{max_cells:,}",
+                )
             df = read_dataset(path, null_values)
-        except (pl.exceptions.PolarsError, OSError, ValueError) as error:
+        except (
+            pl.exceptions.PolarsError,
+            # Some corrupted Parquet files make the Rust code of Polars panic: it
+            # is a BaseException, which `except Exception` would not catch.
+            pl.exceptions.PanicException,
+            OSError,
+            ValueError,
+        ) as error:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{name}: cannot be read as {suffix[1:].upper()}: {error}",
@@ -119,9 +148,20 @@ def read_upload(file: UploadFile, null_values: list[str] | None) -> pl.DataFrame
 
 
 def read_rules(file: UploadFile) -> RuleSet:
-    """Validate an uploaded rule file; its errors answer like FastAPI's own 422."""
+    """Validate an uploaded rule file; its errors answer like FastAPI's own 422.
+
+    A byte order mark is accepted; another encoding, such as the UTF-16 that ``>``
+    writes in Windows PowerShell, gets 422.
+    """
     try:
-        return RuleSet.model_validate_json(file.file.read())
+        text = file.file.read().decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"{file.filename or 'the rule file'}: not UTF-8 text",
+        ) from error
+    try:
+        return RuleSet.model_validate_json(text)
     except ValidationError as error:
         raise RequestValidationError(
             [_located(e) for e in error.errors(include_url=False)]
@@ -132,9 +172,14 @@ def _located(error: Any) -> dict[str, Any]:
     """A Pydantic error placed in the ``rules`` part, with a readable context.
 
     The context of a validator error holds the exception itself, which JSON
-    cannot encode (FastAPI would write ``{}``): keep its message instead.
+    cannot encode (FastAPI would write ``{}``): keep its message instead. The
+    input can be NaN or infinity, which JSON cannot encode either.
     """
-    located = {**error, "loc": ("body", "rules", *error["loc"])}
+    located = {
+        **error,
+        "loc": ("body", "rules", *error["loc"]),
+        "input": json_safe(error["input"]),
+    }
     if "ctx" in error:
         located["ctx"] = {key: str(value) for key, value in error["ctx"].items()}
     return located
@@ -160,7 +205,20 @@ def create_app(
 ) -> FastAPI:
     """Build the app; tests pass their settings and a client with a fake Ollama."""
     settings = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            CallLog(settings.llm_log_path).check_writable()
+        except OSError as error:
+            raise RuntimeError(
+                f"the LLM call log cannot be written: {error}. Check who owns the "
+                "folder of DQ_LLM_LOG_PATH"
+            ) from error
+        yield
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Data Quality Copilot",
         summary="Profile a dataset, let a local LLM suggest data quality rules, "
         "run them and explain the violations.",
@@ -178,14 +236,14 @@ def create_app(
         )
 
     @app.get("/health")
-    def health() -> Health:
+    async def health() -> Health:
         """The API is running."""
         return Health()
 
     @app.post("/profile")
     def profile(file: DatasetFile, null_values: NullValues = None) -> DatasetProfile:
         """Profile an uploaded dataset: types, nulls, distinct values, ranges."""
-        return profile_dataframe(read_upload(file, null_values))
+        return profile_dataframe(read_upload(file, null_values, settings.max_cells))
 
     @app.post("/suggest-rules")
     def suggest(
@@ -201,7 +259,7 @@ def create_app(
         ] = "profile",
     ) -> Suggestion:
         """Ask the LLM (``DQ_MODEL``) for rules on an uploaded dataset."""
-        df = read_upload(file, null_values)
+        df = read_upload(file, null_values, settings.max_cells)
         task = MODE_TASKS[mode]
         proposal = suggest_rules(
             make_client(settings),
@@ -233,7 +291,7 @@ def create_app(
         """Run a rule file on an uploaded dataset and return the report."""
         # The rules first: a broken rule file fails before the data is read.
         rule_set = read_rules(rules)
-        df = read_upload(file, null_values)
+        df = read_upload(file, null_values, settings.max_cells)
         report = build_report(file.filename or "", df, run_rules(df, rule_set))
         if explain:
             try:

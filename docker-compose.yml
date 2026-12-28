@@ -1,6 +1,6 @@
 # The API and Ollama on the CPU, on any machine with Docker (D43).
 # With an NVIDIA GPU add docker-compose.gpu.yml (`make compose-up-gpu`).
-# Compose reads DQ_MODEL and API_PORT from the shell or from .env.
+# Compose reads DQ_MODEL, API_PORT and HOST_UID from the shell or from .env.
 
 services:
   ollama:
@@ -28,7 +28,11 @@ services:
     restart: "no"
 
   api:
-    build: .
+    build:
+      context: .
+      args:
+        # Set by the Makefile to the UID of who runs it (D57).
+        UID: ${HOST_UID:-1000}
     image: data-quality-copilot-api:latest
     env_file:
       - path: .env
