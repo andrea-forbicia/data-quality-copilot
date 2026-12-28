@@ -319,7 +319,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 
 **Decision:**
 - **Per-rule validation.** `check_answer` reads the `rules` list and validates every rule on its own (`TypeAdapter(Rule).validate_json`, the same strict checks as a rule file). The valid rules are kept; each error becomes one line the model can act on, such as `rules[1].range: min must not be greater than max`. An answer that is not even a JSON object with a `rules` list is one error and no rules.
-- **Retry as a continuation of the conversation.** If an answer has errors, the next call adds the model's answer as an assistant message and the errors as a user message (`prompts/propose_rules/v1/retry.md`), asking for the whole corrected list. After `DQ_MAX_ATTEMPTS` calls (default 3) the valid rules of the last answer are kept, and the errors of the rejected ones are logged at ERROR level and returned in `Proposal.rejected`. `Proposal.attempts` keeps every response with its errors, ready for the JSONL log of step 2.5.
+- **Retry as a continuation of the conversation.** If an answer has errors, the next call adds the model's answer as an assistant message and the errors as a user message (`prompts/propose_rules/v1/retry.md`), asking for the whole corrected list. After `DQ_MAX_ATTEMPTS` calls (default 3) the valid rules of the last answer are kept (since D55, of the best one), and the errors of the rejected ones are logged at ERROR level and returned in `Proposal.rejected`. `Proposal.attempts` keeps every response with its errors, ready for the JSONL log of step 2.5.
 - **Only validation errors are retried.** An `LlmError` (Ollama not running, missing model, timeout, truncated answer) stops at once: the same request would fail the same way.
 - **Columns checked against the dataset.** `ColumnRule` checks `column` against a list passed as Pydantic validation context (`{"columns": [...]}`), so an invented or misspelled column (`customerid` for `CustomerID`) is a validation error the model can correct. Without context, as for a hand-written rule file, the check is skipped and the engine reports the column as before. `propose_rules` now takes the `LlmProfile` and gets the column names from it.
 - **Datetime bounds have their own JSON schema.** The datetime branch of `Bound` declares `{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$"}` with `WithJsonSchema`, instead of Pydantic's default `"format": "date-time"`.
@@ -985,3 +985,23 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Rejected:**
 - Keeping midnight and documenting it: the engine stays as it is and matches SQL, but it is a known trap, and telling the models would mean a new prompt version, new recordings and a new evaluation.
+
+## D55 - When no answer is all valid, keep the best attempt, not the last (2026-12-28, review of the LLM code)
+
+**Context:** D23 validates every rule on its own, so that one bad rule does not discard the good ones. But only the last answer counted, and a retry can make things worse. With 14 valid rules and one invalid in the first answer, all 14 were lost if the second answer was cut at the token limit, if the next ones were not JSON, or if the model repeated only the rule to fix. It never showed in the evaluations: one run out of 198 needed a second attempt, and it worked.
+
+**Decision:** if no answer is free of errors, the one with the most valid items is kept, the latest if several have as many. If a call fails (`LlmError`) after an answer with valid items, those are kept and the failure is logged; the error is raised only when there is nothing to keep. `rejected` holds the errors of the answer that was kept. The same loop serves the explanations.
+
+**Rationale:**
+- It extends the principle of D23 from one answer to the whole task.
+- One answer is consistent, because the model wrote its rules together, and easy to find in the call log.
+- An answer with no errors is still final, even with fewer rules: the retry message tells the model it may remove a rule it cannot correct.
+
+**Rejected:**
+- The union of the valid rules of every attempt: nothing is ever lost, but it can mix two versions of the same rule, such as two ranges on one column, and needs more logic to choose.
+- Keeping the last answer: simpler, but it contradicts D23 in the cases above.
+
+**Also fixed in the same review:**
+- A binary column in a Parquet file made the tools, the explanations, the JSON report and `/check` fail; its values are now shown as `<binary, N bytes>`. NaN and infinity were shown to the model and in the report as `null`, like a missing value; they are now text.
+- A long list in one cell was sent to the model whole; it is truncated like text.
+- The README states how wide a table can be: with columns like those of Adult the prompt fills the default context at about 60 columns. Ollama refuses a longer prompt with an error, it does not shorten it (checked with a real call).
