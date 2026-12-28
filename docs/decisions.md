@@ -22,7 +22,7 @@ Technical choices with their rationale and the alternatives that were rejected. 
 
 ## D3 - Polars for profiling and rule execution (2026-12-01, step 0.8.1)
 
-**Decision:** Polars. DuckDB is used only to read DuckDB tables, which are converted to Polars DataFrames.
+**Decision:** Polars. The plan was to use DuckDB only to read DuckDB tables, but it was never needed and is not a dependency (D59).
 
 **Rationale:**
 - Each catalog rule maps to a Polars expression (for example `range` → `pl.col(c).is_between(lo, hi)`). Values proposed by the LLM (column names, bounds, patterns) are passed as validated Python values and are never parsed as a language. This removes the SQL-injection class of risks and reinforces the "the LLM does not execute code" constraint.
@@ -83,7 +83,7 @@ Sizes are as listed on the Ollama library pages on 2026-12-01.
 
 **Context:** UCI Online Retail ships as a 22.6 MB `.xlsx`. Polars reads Excel only through the extra `fastexcel` library.
 
-**Decision:** `make data` converts every downloaded `.xlsx` to a Parquet file next to it, once. The profiler and the rule engine read only CSV and Parquet (DuckDB later), as in the project flow.
+**Decision:** `make data` converts every downloaded `.xlsx` to a Parquet file next to it, once. The profiler and the rule engine read only CSV and Parquet.
 
 **Rationale:**
 - The slow Excel parse happens once; reading the Parquet copy is much faster on every later run.
@@ -541,7 +541,7 @@ So the recordings cover the three ways the explore phase ends in practice: no to
 **Context:** the evaluation of phase 4 runs on all the datasets of D5 (step 4.3). UCI Adult could not be read yet. `adult.data` has no header row (the column names are only in the prose of `adult.names`), puts a space after every comma, and writes missing values as `?`. Read as it is, every column would be text: `" 77516"` is not a number.
 
 **Decision:**
-- **`make data` converts `adult.data` to `adult.parquet`,** as it already does for the Online Retail Excel file. The rest of the project reads only plain CSV, Parquet and DuckDB.
+- **`make data` converts `adult.data` to `adult.parquet`,** as it already does for the Online Retail Excel file. The rest of the project reads only plain CSV and Parquet.
 - **The manifest describes the file.** An optional `[adult.csv]` table in `data/sources.toml` gives the file, the 15 column names (those of `adult.names`, with `income` for the class) and `?` as the null marker. `datasets.py` has a generic `convert_csv` and no Adult-specific code.
 - **Reading in two passes:** every value is read as text and stripped, then the stripped table is read again with Polars' type inference on every row (as for Excel, D7) and `?` as null. Rows of nulls only (the trailing blank line) are dropped.
 - **Only `adult.data` (32,561 rows),** not `adult.test` (16,281). The test file starts with a junk line (`|1x3 Cross validator`) and writes the class as `<=50K.` with a final dot, so the two files are not one table. The train/test split matters for a classifier, not for data quality rules, and 32,561 rows is already between Penguins (344) and Online Retail (541,909). D5 counted 48,842 rows, both files together.
@@ -1068,3 +1068,28 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Rejected:**
 - A memory limit on the container: one line, and it protects from any cause, but Docker kills the API, so the client gets a closed connection with no reason, the other requests are lost, and `make api` is not covered.
+
+## D59 - ISO dates and codes with leading zeros recognized in CSV files (2026-12-28, review of the profiling)
+
+**Context:** a CSV file has no types, and Polars infers only some of them. Dates stayed text and `00123` became the number 123. On a CSV of 300 orders with one dated 2204, `qwen3.5:9b` proposed the right rules, but the `range` on the date could not run, so the wrong date was missed, and the two `type` rules (a date, a text zip code) were false alarms. The zeros were also lost from the report. The evaluation could not show it: its only CSV file, Penguins, has neither.
+
+**Decision:** `read_dataset` corrects two inferences of Polars on CSV files.
+- A text column where **every** value is an ISO date or datetime with no time zone gets that type.
+- A numeric column where **any** value has a leading zero is read again as text. A plain `0` and `0.5` are numbers.
+
+**Rationale:**
+- Silent data loss is what the project is meant to catch (as in D7), and CSV is the format most people try first.
+- ISO only, not Polars' own `try_parse_dates`: that one reads `03/04/2024` as 3 April, which is wrong for a file written in the United States, with no warning.
+- One value that does not parse keeps the whole column as text, so an impossible date such as `2024-02-30` is still visible instead of becoming a null.
+
+**Checked:** on the same CSV the wrong date is found and the false alarms are gone. The prompts of the three evaluation datasets and all the scores are identical to the saved ones.
+
+**Known limit:** a batch with one invalid date has a text column, so a date `range` ends with the outcome `error` and flags no row; a `type` rule on the column fails and says why.
+
+**Rejected:**
+- Documenting the problem and suggesting Parquet: no code, but the project would fail on the most common format.
+
+**Also fixed in the same review:**
+- The README and other documents said that DuckDB files are supported. No code ever read them, so the claim is removed.
+- `make data` interrupted while extracting an archive did not extract it again; a download now also has a timeout.
+- In the Markdown report a column name with a line break split its title, and a regex `a\|b` was shown as `a|b`.

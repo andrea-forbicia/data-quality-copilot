@@ -6,7 +6,7 @@ Instructions for Claude Code in this repository. This file holds only what appli
 
 **Data Quality Copilot:** an LLM-based assistant that analyzes a dataset, proposes data quality rules as structured output, runs them and explains the anomalies it finds. It is a small portfolio project for AI Engineer / Data & AI Engineer interviews.
 
-Flow: dataset (CSV, Parquet or DuckDB table) → profiling → LLM with tool calling → JSON rules validated with Pydantic → rule execution → report with explained anomalies → evaluation on datasets with known errors.
+Flow: dataset (CSV or Parquet) → profiling → LLM with tool calling → JSON rules validated with Pydantic → rule execution → report with explained anomalies → evaluation on datasets with known errors.
 
 Skills to demonstrate: validated structured output, tool calling, evaluation and model comparison, guardrails, observability, containerized API.
 
@@ -16,7 +16,7 @@ Update this section at the end of every session.
 
 - **Current phase:** none, the roadmap is complete (phases 0-5)
 - **Last completed step:** 5.8
-- **Next step:** general code review in four blocks: 1. metrics (`evaluation/`, `rules/`), 2. LLM (`llm/`, `prompts/`), 3. API and container, 4. the rest. Blocks 1 (D53, D54), 2 (D55, D56) and 3 (D57, D58) are reviewed; next is block 4.
+- **Next step:** none planned. A general code review in four blocks is done: metrics (D53, D54), LLM (D55, D56), API and container (D57, D58), the rest (D59).
 - **Open notes:** the CV still shows the recall from before D53 (0.51 to 0.70): it is now 0.45 to 0.63.
 
 ## How to work with me
@@ -62,7 +62,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | --- | --- | --- |
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
-| Profiling and rule execution | Polars 2.2.0 (DuckDB only to read DuckDB tables; fastexcel 0.21.0 only in `make data`) | decided |
+| Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
 | LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
