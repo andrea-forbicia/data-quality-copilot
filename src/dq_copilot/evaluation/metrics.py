@@ -1,12 +1,15 @@
 """Metrics of the evaluation: how good the proposed rules are, and what they cost.
 
-The definitions are in D34:
+The definitions are in D34, the recall as corrected by D53:
 
 - **Recall:** the share of injected cell errors that a failed rule on the same
-  column flags. A row flagged by a rule on another column does not count, and a
-  rule that passed flags nothing (a ``not_null`` within its threshold raises no
-  alarm). ``type`` and ``row_count`` flag no rows, so they never catch an
-  error. Duplicate rows are counted apart: no catalog rule can catch them (D33).
+  column tells from the original value: the rule flags the cell with the error
+  and does not flag it in the source. A rule that flags nearly every row, such as
+  ``unique`` on a column of repeated values, therefore catches nothing. A row
+  flagged by a rule on another column does not count, and a rule that passed
+  flags nothing (a ``not_null`` within its threshold raises no alarm). ``type``
+  and ``row_count`` flag no rows, so they never catch an error. Duplicate rows
+  are counted apart: no catalog rule can catch them (D33).
 - **False alarms:** the rules, proposed on the corrupted dataset, that fail on
   the source dataset, where nothing was injected. The sources have errors of
   their own, so this is an upper bound; the share of rows each rule flags on
@@ -30,7 +33,7 @@ ERROR = "error"
 INJECTED = "injected"
 CAUGHT = "caught"
 
-# The flagged cells: one row per (row, column) that a failed rule flags.
+# The flagged cells: one row per (row, column).
 FLAGGED_SCHEMA = {ROW: pl.UInt32, COLUMN: pl.String}
 
 
@@ -38,20 +41,30 @@ def _ratio(part: int, whole: int) -> float | None:
     return part / whole if whole else None
 
 
-def flagged_cells(df: pl.DataFrame, rule_set: RuleSet) -> pl.DataFrame:
-    """Every (row, column) flagged by a rule that failed on ``df``.
+def newly_flagged_cells(
+    corrupted: pl.DataFrame, source: pl.DataFrame, rule_set: RuleSet
+) -> pl.DataFrame:
+    """Every (row, column) that a rule flags in ``corrupted`` but not in ``source``.
 
-    A cell flagged by two rules on its column appears once.
+    Only rules that failed on ``corrupted`` flag cells. The comparison is rule by
+    rule: a bad rule that flags every row does not hide a good one on the same
+    column. The two tables share the row positions (D33); a duplicate appended at
+    the end has no original, so any flag on it is new, but the recall leaves
+    duplicates out. A cell flagged by two rules on its column appears once.
     """
     frames = [pl.DataFrame(schema=FLAGGED_SCHEMA)]
     for rule in rule_set.rules:
-        result = run_rule(df, rule, n_examples=0)
+        result = run_rule(corrupted, rule, n_examples=0)
         if result.outcome is not Outcome.FAILED or result.violating_rows is None:
             continue
-        positions = violating_positions(df, rule).cast(pl.UInt32)
-        frames.append(
-            pl.DataFrame({ROW: positions, COLUMN: rule.column}, schema=FLAGGED_SCHEMA)
+        before, after = (
+            pl.DataFrame(
+                {ROW: violating_positions(df, rule), COLUMN: rule.column},
+                schema=FLAGGED_SCHEMA,
+            )
+            for df in (source, corrupted)
         )
+        frames.append(after.join(before, on=[ROW, COLUMN], how="anti"))
     return pl.concat(frames).unique()
 
 
@@ -91,8 +104,9 @@ class Recall(BaseModel):
 def recall(flagged: pl.DataFrame, errors: pl.DataFrame) -> Recall:
     """Recall of the flagged cells against the list of injected errors.
 
-    ``flagged`` comes from ``flagged_cells`` on the corrupted dataset, ``errors``
-    is its ``errors.parquet``. An error is caught when its own cell is flagged.
+    ``flagged`` comes from ``newly_flagged_cells``, ``errors`` is the
+    ``errors.parquet`` of the dataset. An error is caught when its own cell is
+    flagged.
     """
     is_duplicate = pl.col(ERROR) == ErrorType.DUPLICATE
     cells = errors.filter(~is_duplicate).select(ROW, COLUMN, ERROR)

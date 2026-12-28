@@ -8,7 +8,7 @@ from dq_copilot.evaluation.metrics import (
     ColumnRecall,
     false_alarms,
     first_attempt_validity,
-    flagged_cells,
+    newly_flagged_cells,
     recall,
     run_calls,
 )
@@ -68,25 +68,50 @@ def cells(df: pl.DataFrame) -> set[tuple[int, str]]:
     return set(df.iter_rows())
 
 
-# flagged_cells
+# newly_flagged_cells
 
 
-def test_flagged_cells_of_failed_row_rules() -> None:
-    flagged = flagged_cells(CORRUPTED, rules(AGE_RANGE, COUNTRIES, COUNTRY_NOT_NULL))
+def test_failed_row_rules_flag_the_injected_cells() -> None:
+    flagged = newly_flagged_cells(
+        CORRUPTED, SOURCE, rules(AGE_RANGE, COUNTRIES, COUNTRY_NOT_NULL)
+    )
 
-    assert cells(flagged) == {(1, "age"), (2, "country"), (4, "country")}
+    # The null country in row 4 was already in the source: not newly flagged.
+    assert cells(flagged) == {(1, "age"), (2, "country")}
+
+
+def test_a_rule_that_flags_the_original_value_too_catches_nothing() -> None:
+    # Both rules flag "Narnia", but they flag the "Italy" it replaced as well.
+    flags_everything = {"rule": "regex", "column": "country", "pattern": "[a-z]+"}
+    source = pl.DataFrame({"country": ["Italy", "Italy", "Spain", "Spain"]})
+    corrupted = pl.DataFrame({"country": ["Narnia", "Narnia", "Spain", "Spain"]})
+    unique = {"rule": "unique", "column": "country"}
+
+    for bad in (flags_everything, unique):
+        assert newly_flagged_cells(corrupted, source, rules(bad)).is_empty()
+
+
+def test_a_bad_rule_does_not_hide_a_good_one_on_the_same_column() -> None:
+    flags_everything = {"rule": "regex", "column": "country", "pattern": "[a-z]+"}
+
+    flagged = newly_flagged_cells(CORRUPTED, SOURCE, rules(flags_everything, COUNTRIES))
+
+    # Row 6 is a copy appended by the injection: it has no original to compare
+    # with, and duplicates are kept out of the recall.
+    assert cells(flagged) == {(2, "country"), (6, "country")}
 
 
 def test_a_passed_rule_flags_nothing() -> None:
     # One null age in 7 rows is 14%, within the threshold: no alarm.
     within = {"rule": "not_null", "column": "age", "max_null_pct": 20}
 
-    assert flagged_cells(CORRUPTED, rules(within)).is_empty()
+    assert newly_flagged_cells(CORRUPTED, SOURCE, rules(within)).is_empty()
 
 
 def test_whole_column_and_errored_rules_flag_nothing() -> None:
-    flagged = flagged_cells(
+    flagged = newly_flagged_cells(
         CORRUPTED,
+        SOURCE,
         rules(
             {"rule": "type", "column": "age", "expected": "string"},
             {"rule": "row_count", "min": 100},
@@ -100,7 +125,7 @@ def test_whole_column_and_errored_rules_flag_nothing() -> None:
 def test_a_cell_flagged_twice_appears_once() -> None:
     narrow = {"rule": "range", "column": "age", "min": 0, "max": 100}
 
-    flagged = flagged_cells(CORRUPTED, rules(AGE_RANGE, narrow))
+    flagged = newly_flagged_cells(CORRUPTED, SOURCE, rules(AGE_RANGE, narrow))
 
     assert flagged.height == 1
 
@@ -111,7 +136,7 @@ def test_a_cell_flagged_twice_appears_once() -> None:
 def test_recall_counts_only_the_cell_of_the_error() -> None:
     # The country rule flags row 2 only; a rule on "age" flags row 1. The null
     # age in row 3 is not caught: no not_null on "age".
-    flagged = flagged_cells(CORRUPTED, rules(AGE_RANGE, COUNTRIES))
+    flagged = newly_flagged_cells(CORRUPTED, SOURCE, rules(AGE_RANGE, COUNTRIES))
 
     result = recall(flagged, ERRORS)
 
@@ -141,7 +166,9 @@ def test_a_row_flagged_on_another_column_is_not_a_catch() -> None:
 
 
 def test_all_caught() -> None:
-    flagged = flagged_cells(CORRUPTED, rules(AGE_RANGE, COUNTRIES, AGE_NOT_NULL))
+    flagged = newly_flagged_cells(
+        CORRUPTED, SOURCE, rules(AGE_RANGE, COUNTRIES, AGE_NOT_NULL)
+    )
 
     assert recall(flagged, ERRORS).recall == 1.0
 
@@ -149,7 +176,9 @@ def test_all_caught() -> None:
 def test_recall_with_no_cell_errors_is_none() -> None:
     only_duplicates = ERRORS.filter(pl.col("error") == "duplicate")
 
-    result = recall(flagged_cells(CORRUPTED, rules(AGE_RANGE)), only_duplicates)
+    result = recall(
+        newly_flagged_cells(CORRUPTED, SOURCE, rules(AGE_RANGE)), only_duplicates
+    )
 
     assert result.recall is None
     assert result.by_column == []

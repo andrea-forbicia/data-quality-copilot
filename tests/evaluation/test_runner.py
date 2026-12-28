@@ -8,6 +8,7 @@ import ollama
 import polars as pl
 import pytest
 
+from dq_copilot.datasets import sha256_of
 from dq_copilot.evaluation.generate import (
     EvalDataset,
     eval_datasets,
@@ -104,6 +105,7 @@ def run_grid(
     out: Path,
     fakes: dict[str, FakeOllama],
     repeats: int = 1,
+    injection_config_sha256: str | None = None,
 ) -> list:
     def make_client(s: Settings) -> OllamaClient:
         return OllamaClient(s, client=fakes[s.model])
@@ -116,6 +118,7 @@ def run_grid(
         out,
         repeats=repeats,
         make_client=make_client,
+        injection_config_sha256=injection_config_sha256,
     )
 
 
@@ -269,3 +272,31 @@ def test_score_writes_a_markdown_summary(dataset: EvalDataset, tmp_path: Path) -
     assert "## By model and mode" in summary
     # Two Markdown tables, each with a header separator row.
     assert summary.count("\n|---") == 2
+
+
+def test_score_refuses_data_the_runs_were_not_made_on(
+    dataset: EvalDataset, tmp_path: Path
+) -> None:
+    out = tmp_path / "results"
+    run_grid(dataset, out, {"good": FakeOllama()}, injection_config_sha256="abc")
+    injected = tmp_path / "injected.json"
+
+    def write_summary(config: str) -> None:
+        files = {
+            "data_sha256": sha256_of(dataset.data),
+            "errors_sha256": sha256_of(dataset.errors),
+        }
+        summary = {"config_sha256": config, "datasets": {"people": files}}
+        injected.write_text(json.dumps(summary))
+
+    write_summary("abc")
+    assert len(score(out, injected)) == 2
+
+    write_summary("another config")
+    with pytest.raises(ValueError, match="not the injection config"):
+        score(out, injected)
+
+    write_summary("abc")
+    pl.read_parquet(dataset.data).head(2).write_parquet(dataset.data)
+    with pytest.raises(ValueError, match="run make inject"):
+        score(out, injected)
