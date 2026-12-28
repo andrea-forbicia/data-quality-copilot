@@ -156,3 +156,25 @@ def test_convert_excel_writes_parquet_once(
 
     convert_excel(tmp_path)
     assert len(calls) == 1
+
+
+def test_an_interrupted_extraction_starts_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "source.zip"
+    with zipfile.ZipFile(archive, "w") as file:
+        file.writestr("data.csv", "a\n1\n")
+    source = Source(
+        "demo", archive.as_uri(), "demo.zip", datasets.sha256_of(archive), "", ""
+    )
+
+    def interrupt(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(zipfile.ZipFile, "extractall", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            fetch(source, tmp_path / "raw")
+    fetch(source, tmp_path / "raw")
+
+    assert (tmp_path / "raw" / "demo" / "data.csv").exists()

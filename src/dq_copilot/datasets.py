@@ -2,8 +2,8 @@
 
 Excel files are also converted to Parquet, and so are the CSV files the manifest
 describes in a ``[<name>.csv]`` table (no header row, spaces around the values,
-a marker for missing values), so the rest of the project reads only plain CSV,
-Parquet and DuckDB.
+a marker for missing values), so the rest of the project reads only plain CSV
+and Parquet.
 
 Usage: ``python -m dq_copilot.datasets [--manifest PATH] [--dest DIR]``
 """
@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_MANIFEST = Path("data/sources.toml")
 DEFAULT_DEST = Path("data/raw")
 CHUNK_SIZE = 1024 * 1024
+# Seconds without receiving anything before a download fails.
+DOWNLOAD_TIMEOUT_S = 60
 
 
 class ChecksumError(Exception):
@@ -79,7 +81,8 @@ def fetch(source: Source, dest: Path) -> Path:
 
     The file is first written to a ``.part`` file and renamed only after the
     checksum matches, so a failed or tampered download never looks valid.
-    Zip archives are extracted next to the downloaded file.
+    Zip archives are extracted next to the downloaded file, before the rename:
+    if the extraction is interrupted, the next run starts again.
     """
     folder = dest / source.name
     folder.mkdir(parents=True, exist_ok=True)
@@ -92,7 +95,10 @@ def fetch(source: Source, dest: Path) -> Path:
     partial = target.with_name(target.name + ".part")
     logger.info("%s: downloading %s", source.name, source.url)
     try:
-        with urllib.request.urlopen(source.url) as response, partial.open("wb") as f:
+        with (
+            urllib.request.urlopen(source.url, timeout=DOWNLOAD_TIMEOUT_S) as response,
+            partial.open("wb") as f,
+        ):
             while chunk := response.read(CHUNK_SIZE):
                 f.write(chunk)
         actual = sha256_of(partial)
@@ -100,14 +106,13 @@ def fetch(source: Source, dest: Path) -> Path:
             raise ChecksumError(
                 f"{source.name}: expected sha256 {source.sha256}, got {actual}"
             )
+        if zipfile.is_zipfile(partial):
+            with zipfile.ZipFile(partial) as archive:
+                archive.extractall(folder)
+            logger.info("%s: extracted into %s", source.name, folder)
         partial.replace(target)
     finally:
         partial.unlink(missing_ok=True)
-
-    if zipfile.is_zipfile(target):
-        with zipfile.ZipFile(target) as archive:
-            archive.extractall(folder)
-        logger.info("%s: extracted into %s", source.name, folder)
     return target
 
 
