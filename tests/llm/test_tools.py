@@ -266,3 +266,26 @@ def test_tools_reach_nothing_outside_the_dataset(
 ) -> None:
     with pytest.raises(ToolError, match=message):
         tools.call(name, arguments)
+
+
+def test_values_json_cannot_hold_reach_the_model_as_text() -> None:
+    df = pl.DataFrame(
+        {"id": [1, 1], "blob": [b"\xff", b"\x00"], "x": [float("nan")] * 2}
+    )
+    tools = DatasetTools(df)
+
+    sample = json.loads(tools.call("sample_rows", {"n": 1}))
+    check = json.loads(tools.call("test_rule", {"rule": "unique", "column": "id"}))
+    profile = json.loads(tools.call("profile_column", {"column": "x"}))
+
+    for row in (sample["rows"][0], check["examples"][0]):
+        assert row["values"] == {"id": 1, "blob": "<binary, 1 bytes>", "x": "NaN"}
+    assert profile["examples"] == ["NaN"]
+
+
+def test_a_long_list_is_truncated() -> None:
+    tools = DatasetTools(pl.DataFrame({"items": [list(range(5000))]}))
+
+    (row,) = json.loads(tools.call("sample_rows", {"n": 1}))["rows"]
+
+    assert len(row["values"]["items"]) == MAX_TEXT_LENGTH

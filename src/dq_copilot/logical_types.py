@@ -5,9 +5,11 @@ and the ``type`` rule only need to know what kind of value a column holds, so
 every Polars type maps to one logical type. Int32 and Int64 are both ``integer``.
 """
 
+import math
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 import polars as pl
 
@@ -54,3 +56,21 @@ def logical_type(dtype: pl.DataType) -> LogicalType | None:
     if isinstance(dtype, pl.Duration):
         return LogicalType.DURATION
     return None
+
+
+def json_safe(value: Any) -> Any:
+    """Return ``value`` with what JSON cannot hold turned into text.
+
+    NaN and the infinities would be written as ``null``, which reads as a missing
+    value; bytes that are not UTF-8 cannot be written at all, so only their size
+    is shown. Lists and structs are converted inside.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, bytes):
+        return f"<binary, {len(value)} bytes>"
+    if isinstance(value, list):
+        return [json_safe(v) for v in value]
+    if isinstance(value, dict):
+        return {k: json_safe(v) for k, v in value.items()}
+    return value

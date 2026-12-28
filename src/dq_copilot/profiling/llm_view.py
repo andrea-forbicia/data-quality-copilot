@@ -7,14 +7,16 @@ the prompts without touching the profile itself:
 - percentages are rounded;
 - types are logical types (``integer``, ``datetime``, ...; ``other`` if none),
   the same names the ``type`` rule uses;
-- long text values are truncated;
+- long text values are truncated, NaN and infinity are written as text;
 - most frequent values are left out when no value repeats (for example an ID);
 - empty fields are left out.
 """
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
-from dq_copilot.logical_types import Value
+from dq_copilot.logical_types import Value, json_safe
 from dq_copilot.profiling.profile import ColumnProfile, DatasetProfile
 
 PCT_DECIMALS = 2
@@ -60,8 +62,14 @@ class LlmProfile(BaseModel):
         return self.model_dump_json(exclude_none=True)
 
 
-def shorten(value: Value, max_length: int) -> Value:
-    """Truncate text longer than ``max_length``; leave other values unchanged."""
+def shorten(value: Any, max_length: int) -> Any:
+    """Truncate a value longer than ``max_length`` as text; leave others unchanged.
+
+    A long list or struct becomes text too: one cell must not fill the prompt.
+    """
+    value = json_safe(value)
+    if isinstance(value, list | dict) and len(str(value)) > max_length:
+        value = str(value)
     if isinstance(value, str) and len(value) > max_length:
         return value[: max_length - len(ELLIPSIS)] + ELLIPSIS
     return value
@@ -82,8 +90,8 @@ def column_view(column: ColumnProfile, max_length: int = MAX_TEXT_LENGTH) -> Llm
         type=column.logical_type or OTHER_TYPE,
         null_pct=round(column.null_pct, PCT_DECIMALS),
         distinct=column.distinct_count,
-        min=column.min,  # only numeric or temporal: nothing to truncate
-        max=column.max,
+        min=json_safe(column.min),  # only numeric or temporal: nothing to truncate
+        max=json_safe(column.max),
         top_values=top_values if repeats else None,
         examples=examples or None,
     )
