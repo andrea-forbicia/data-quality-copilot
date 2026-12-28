@@ -970,3 +970,18 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - Keeping the metric and stating the limit: no number changes, but a known flaw in the headline number is hard to defend.
 - Ignoring rules that flag more than a share of the source rows (10% or 50%): simple, but the threshold is arbitrary and moves the result (0.59 or 0.64 for `qwen3.5:9b` without tools).
 - Ignoring `unique` rules: it fixes the most common case, not the `regex` one.
+
+## D54 - A date bound on a datetime column means the whole day (2026-12-28, review of the rule engine)
+
+**Context:** a `range` rule can have a date with no time as a bound, also on a column of dates and times. Polars compares the two by reading the date as midnight, so `max: 2011-12-09` flagged a sale of 9 December at 12:50 as out of range.
+
+**Decision:** on a datetime column, a bound that is a plain date is compared with the day of the value: `max: 2011-12-09` accepts every time of that day. A bound with a time stays exact, so `2011-12-09T00:00:00` still means midnight. A date `min` is unchanged, because a day starts at midnight.
+
+**Rationale:**
+- "Up to 9 December" includes 9 December, for a person and for a model that reads the last day in the profile and writes it as a bound. The midnight reading gives false alarms on correct data.
+- Who wants an exact limit can still write the time.
+- Comparing days, instead of adding one day to the bound, needs no special case for the last date Python can represent. It also makes date bounds work on columns with a time zone, where they were an error.
+- No published number changes: no saved evaluation has such a rule, and scoring the three folders again gives the same files.
+
+**Rejected:**
+- Keeping midnight and documenting it: the engine stays as it is and matches SQL, but it is a known trap, and telling the models would mean a new prompt version, new recordings and a new evaluation.
