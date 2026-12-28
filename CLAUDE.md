@@ -17,7 +17,7 @@ Update this section at the end of every session.
 - **Current phase:** none, the roadmap is complete (phases 0-5)
 - **Last completed step:** 5.8
 - **Next step:** none planned. A general code review in four blocks is done: metrics (D53, D54), LLM (D55, D56), API and container (D57, D58), the rest (D59).
-- **Open notes:** the CV still shows the recall from before D53 (0.51 to 0.70): it is now 0.45 to 0.63.
+- **Open notes:** none.
 
 ## How to work with me
 
