@@ -485,7 +485,7 @@ All three runs gave valid rules at the first answer attempt. So whether the mode
 - *Before:* the second explore call had a prompt of 7243 tokens, over the budget, because the check ran on the 3667 tokens of the first call.
 - *After:* the estimate for the second call was 7125 tokens, so the phase ended without making it. The answer call, which has no tool definitions but has the final message, had a prompt of 6515 tokens and an answer of 278.
 
-**Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules.
+**Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules. (Solved by D56.)
 
 ## D30 - Tool results logged in the record of the LLM call that asked for them (2026-12-06, step 3.4)
 
@@ -1005,3 +1005,22 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - A binary column in a Parquet file made the tools, the explanations, the JSON report and `/check` fail; its values are now shown as `<binary, N bytes>`. NaN and infinity were shown to the model and in the report as `null`, like a missing value; they are now text.
 - A long list in one cell was sent to the model whole; it is truncated like text.
 - The README states how wide a table can be: with columns like those of Adult the prompt fills the default context at about 60 columns. Ollama refuses a longer prompt with an error, it does not shorten it (checked with a real call).
+
+## D56 - Tool results that leave no room for the answer are dropped (2026-12-28, review of the LLM code)
+
+**Context:** the context budget of D29 ends the explore phase, but the results of the last turn stay in the conversation. One turn within every limit can fill the context: on Adult, 20 sample rows and the profiles of 7 columns gave an answer prompt of 7,689 tokens out of 8,192. The answer was cut after 503 tokens and the whole run was lost.
+
+**Decision:** when the budget ends the phase, the size of the answer prompt is estimated as in D29. While it leaves fewer than `DQ_ANSWER_RESERVE_TOKENS` (default 768) free in `num_ctx`, the longest result of the last turn is replaced by a note: `error: result dropped, it does not fit in the context; answer from what you have already seen`. The call log keeps both sides: the explore record has what the tool returned, the answer record what the model was sent.
+
+**Rationale:**
+- It prevents the failure instead of repairing it, and the model keeps everything else it has seen. The longest result first means the fewest results lost.
+- The threshold comes from the saved evaluations: an answer takes 434 output tokens at the median and 972 at the 95th percentile. The estimate is 6% to 27% above the real prompt, because the answer call has no tool definitions, so a reserve of 768 leaves in practice more than 1,000.
+- With 768, no saved run with tools changes (checked on the logs of all of them), so the published numbers still describe the current code. A reserve of 1,024 would have changed 7.
+
+**Checked:** the same turn on Adult now drops `sample_rows`, sends a prompt of 5,597 tokens and gives 17 valid rules.
+
+**Known limit:** a very long answer (the longest seen is 1,577 tokens) could still be cut after a nearly full prompt.
+
+**Rejected:**
+- Asking again with the profile only when the answer is cut: simpler, but it throws away the whole exploration and pays one more call, after waiting for the one that failed.
+- Dropping results as soon as the 60% budget is passed: more room, but it takes away results that fit today and would mean measuring the tools mode again.
