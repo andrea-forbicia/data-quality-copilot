@@ -18,7 +18,7 @@ Data Quality Copilot lets the LLM propose rules only from a fixed catalog, valid
 
 ```mermaid
 flowchart LR
-    D[("Dataset<br/>CSV, Parquet, DuckDB")] --> P["Profiling<br/>(Polars)"]
+    D[("Dataset<br/>CSV or Parquet")] --> P["Profiling<br/>(Polars)"]
     P -- compact profile --> L["LLM on Ollama<br/>proposes rules"]
     L -. "tools mode" .-> T["Tools<br/>profile_column, sample_rows, test_rule"]
     T -. reads .-> D
@@ -125,7 +125,7 @@ Every number comes from a committed folder of `eval/results/` and can be recompu
 
 - **Small evaluation:** three datasets and synthetic errors of five kinds. Prompt v2 was written after looking at the misses on these same datasets, so the gain may be smaller on other data.
 - **The false alarm rate is an upper bound:** a correct rule that catches an error already present in the source dataset counts as a false alarm.
-- **Rules learned from one batch fit that batch:** the model takes ranges and allowed values from the profile, so the rules pass on the data they came from and are meant for the data that arrives next. A legitimate new value is flagged too.
+- **Rules learned from one batch fit that batch:** the model reads ranges and allowed values from one profile, and the rules are meant for the data that arrives next. A legitimate value that the batch did not have is flagged too.
 - **Tables up to about 60 columns:** the profile of every column goes into one prompt, and with the default context (`DQ_NUM_CTX=8192`) it is full at about that width. A wider table gets an explicit error, never a silently shortened prompt; a larger context needs more GPU memory.
 - **A fixed catalog of seven rule types:** no rules across columns or tables, no checks over time; duplicate rows are not caught, because `unique` checks one column.
 - **The explanations are written by an LLM** from a few example rows. They are a starting point to check, not a diagnosis.

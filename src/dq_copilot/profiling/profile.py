@@ -15,6 +15,13 @@ from dq_copilot.logical_types import LogicalType, Value, logical_type
 DEFAULT_TOP_K = 5
 DEFAULT_EXAMPLES = 3
 
+# How a whole number with a leading zero is written: a code, not a quantity (D59).
+LEADING_ZERO = r"^[+-]?0[0-9]"
+DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+TIME = r"[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?"
+ISO_DATE = f"^{DATE}$"
+ISO_DATETIME = f"^{DATE}[T ]{TIME}$"
+
 
 class ValueCount(BaseModel):
     """A value and how many rows contain it."""
@@ -52,18 +59,67 @@ class DatasetProfile(BaseModel):
     columns: list[ColumnProfile]
 
 
+def _read_csv(path: Path, null_values: list[str] | None) -> pl.DataFrame:
+    """Read a CSV file with the types a person would give its columns (D59).
+
+    On top of the inference of Polars, a numeric column with a leading zero stays
+    text (``00123`` is a code), and a text column where every value is an ISO date
+    or datetime becomes one.
+    """
+    df = pl.read_csv(path, infer_schema_length=None, null_values=null_values)
+    numeric = [i for i, dtype in enumerate(df.dtypes) if dtype.is_numeric()]
+    if numeric:
+        # The zeros are gone from the numbers: read those columns again as text.
+        text = pl.read_csv(
+            path, columns=numeric, infer_schema=False, null_values=null_values
+        )
+        df = df.with_columns(
+            column.alias(df.columns[index])
+            for index, column in zip(numeric, text.iter_columns(), strict=True)
+            if column.str.contains(LEADING_ZERO).any()
+        )
+    return df.with_columns(
+        _parse_iso_dates(column)
+        for column in df.iter_columns()
+        if column.dtype == pl.String
+    )
+
+
+def _parse_iso_dates(column: pl.Series) -> pl.Series:
+    """The column as dates or datetimes if every value is one, else unchanged.
+
+    Only ISO formats, which cannot be misread: 03/04/2024 is a day in April or in
+    March, depending on the country.
+    """
+    values = column.drop_nulls()
+    if values.is_empty():
+        return column
+    if values.str.contains(ISO_DATE).all():
+        parsed = column.str.to_date("%Y-%m-%d", strict=False)
+    elif values.str.contains(ISO_DATETIME).all():
+        parsed = column.str.replace("T", " ", literal=True).str.to_datetime(
+            time_unit="us", strict=False
+        )
+    else:
+        return column
+    # An impossible date (30 February) does not parse: keep the text, so that it
+    # does not turn into a missing value.
+    return parsed if parsed.null_count() == column.null_count() else column
+
+
 def read_dataset(path: Path, null_values: list[str] | None = None) -> pl.DataFrame:
     """Read a CSV or Parquet file into a DataFrame.
 
     CSV column types are inferred from every row, so a late value of another type
     makes the column wider (for example text) instead of failing or being lost.
+    Codes with leading zeros stay text and ISO dates are recognized (D59).
     ``null_values`` lists the CSV markers that mean "missing", such as ``"NA"``.
     There is no default list: ``"NA"`` is also a valid value (Namibia's country
     code), so it is treated as null only when the caller says so.
     """
     suffix = path.suffix.lower()
     if suffix == ".csv":
-        return pl.read_csv(path, infer_schema_length=None, null_values=null_values)
+        return _read_csv(path, null_values)
     if suffix == ".parquet":
         return pl.read_parquet(path)
     raise ValueError(f"unsupported file type {suffix!r}: expected .csv or .parquet")

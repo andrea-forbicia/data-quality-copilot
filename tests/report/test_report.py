@@ -249,3 +249,16 @@ def test_command_writes_the_report_when_the_llm_fails(
     assert "Failed to connect to Ollama" in data["explanation_error"]
     (record,) = read_call_log(log_path)
     assert record.outcome == "error"
+
+
+def test_markdown_keeps_backslashes_and_one_line_titles() -> None:
+    df = pl.DataFrame({"line\nbreak": ["x"]})
+    rules = {
+        "rules": [{"rule": "regex", "column": "line\nbreak", "pattern": r"a\|b\."}]
+    }
+    results = run_rules(df, RuleSet.model_validate(rules))
+
+    text = to_markdown(build_report("d.csv", df, results))
+
+    assert r"pattern=a\\\|b\\." in text
+    assert "### 1. regex on line break\n" in text

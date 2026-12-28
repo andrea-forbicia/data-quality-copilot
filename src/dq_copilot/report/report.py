@@ -96,8 +96,9 @@ def _cell(value: Any) -> str:
     text = " ".join(text.split())  # newlines and repeated spaces
     if len(text) > MAX_CELL_LENGTH:
         text = text[: MAX_CELL_LENGTH - 1] + "…"
-    # A pipe would end the cell, for example inside a regex.
-    return text.replace("|", "\\|")
+    # A pipe would end the cell, and Markdown drops a backslash before punctuation:
+    # the regex a\|b would be shown as a|b, which means something else.
+    return text.replace("\\", "\\\\").replace("|", "\\|")
 
 
 def _parameters(result: RuleResult) -> str:
@@ -158,7 +159,7 @@ def to_markdown(report: Report) -> str:
         lines += ["", "## Examples of violating rows"]
     for number, r in failed:
         column = getattr(r.rule, "column", "")
-        lines += ["", f"### {number}. {r.rule.rule} on {column}", ""]
+        lines += ["", f"### {_one_line(f'{number}. {r.rule.rule} on {column}')}", ""]
         names = list(r.examples[0].values)
         lines += _table(
             ["row", *[_cell(n) for n in names]],
@@ -169,7 +170,7 @@ def to_markdown(report: Report) -> str:
 
 
 def _one_line(text: str) -> str:
-    """Text of the LLM on one line, so it cannot start a heading or a table."""
+    """Text of the LLM, or a column name, on one line: it cannot break the page."""
     return " ".join(text.split())
 
 

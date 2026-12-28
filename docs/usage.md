@@ -15,7 +15,7 @@ make coverage  # unit tests with branch coverage, line by line
 
 Run `make` to list all targets. A single test runs with `uv run pytest tests/path/test_file.py::test_name`.
 
-On every pull request, [GitHub Actions](../.github/workflows/ci.yml) runs the lint and the unit tests and, in parallel, builds the Docker image and starts it to check that `/health` answers.
+On every pull request, [GitHub Actions](../.github/workflows/ci.yml) runs the lint and the unit tests and, in parallel, builds the Docker image and starts it to check that `/health` answers and that the call log is written on the host.
 
 The unit tests never call the LLM: they replay real answers recorded in `tests/fixtures/llm/`. After changing a prompt version, a view, a schema or a tool, `make record` records them again (it needs Ollama and `make data`).
 
@@ -36,6 +36,8 @@ The LLM settings (Ollama URL, model, temperature, seed, timeouts, retries, promp
 `make inject` writes copies of the datasets with known errors into `eval/data/` (nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows), with the list of every injected error. The errors are configured in [`eval/injection.toml`](../eval/injection.toml) with a fixed seed; [`eval/injected.json`](../eval/injected.json) holds the counts and checksums, so a run that leaves it unchanged produced identical files.
 
 ## Command line
+
+The types of a CSV file are inferred from every row: a column where every value is an ISO date (`2024-01-31`) or datetime becomes one, and a column of numbers with leading zeros (`00123`) stays text. Other date formats, and a column with an impossible date, stay text; Parquet files keep their own types.
 
 To see the compact profile the LLM reads for a dataset:
 
