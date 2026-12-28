@@ -223,3 +223,8 @@ def test_load_failure_is_llm_error() -> None:
 
     with pytest.raises(LlmError, match="not found"):
         client.load()
+
+
+def test_the_answer_reserve_must_fit_in_the_context() -> None:
+    with pytest.raises(ValidationError, match="less than num_ctx"):
+        Settings(num_ctx=1024, answer_reserve_tokens=1024)

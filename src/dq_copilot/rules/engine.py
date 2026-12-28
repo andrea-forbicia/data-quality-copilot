@@ -15,9 +15,9 @@ from enum import StrEnum
 from typing import Any
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
-from dq_copilot.logical_types import LogicalType, logical_type
+from dq_copilot.logical_types import LogicalType, json_safe, logical_type
 from dq_copilot.rules.models import (
     AllowedValuesRule,
     NotNullRule,
@@ -51,6 +51,12 @@ class Example(BaseModel):
 
     row: int
     values: dict[str, Any]
+
+    @field_validator("values")
+    @classmethod
+    def values_fit_in_json(cls, values: dict[str, Any]) -> dict[str, Any]:
+        # Examples go into the JSON report, the API and the prompts.
+        return json_safe(values)
 
 
 class RuleResult(BaseModel):

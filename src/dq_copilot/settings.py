@@ -6,8 +6,9 @@ settings are loaded, so a wrong value fails at start-up, not in the middle of a 
 """
 
 from pathlib import Path
+from typing import Self
 
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -89,6 +90,13 @@ class Settings(BaseSettings):
         description="The explore phase ends when the conversation uses this "
         "percentage of DQ_NUM_CTX, leaving room for the final answer.",
     )
+    answer_reserve_tokens: int = Field(
+        default=768,
+        ge=1,
+        description="Tokens of DQ_NUM_CTX kept free for the final answer after the "
+        "explore phase: the longest results of the last turn are dropped if "
+        "they do not leave this room (D56).",
+    )
     max_upload_mb: float = Field(
         default=50,
         gt=0,
@@ -122,3 +130,9 @@ class Settings(BaseSettings):
         description="Version of the prompt that explains violations, a folder "
         "under prompts/explain_violations/.",
     )
+
+    @model_validator(mode="after")
+    def reserve_fits_in_the_context(self) -> Self:
+        if self.answer_reserve_tokens >= self.num_ctx:
+            raise ValueError("answer_reserve_tokens must be less than num_ctx")
+        return self

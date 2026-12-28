@@ -7,7 +7,8 @@
    phase ends when the model answers with text only, or when a limit is reached
    (``ExploreLimits``): the number of calls, or the share of the context window
    the conversation uses. Only the first tool calls of one answer run; the extra
-   ones get an error the model can act on in its next call.
+   ones get an error the model can act on in its next call. If the results of the
+   last turn leave no room for the answer, the longest ones are dropped (D56).
 2. **Answer.** The whole conversation, plus the prompt's ``final.md``, goes to
    the same path as ``propose_rules``: Ollama structured output with the
    ``RuleSet`` schema and no tools, rule-by-rule validation and retries.
@@ -55,6 +56,10 @@ logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "propose_rules_agent"
 TOOL_ERROR_PREFIX = "error: "
+DROPPED_RESULT = (
+    f"{TOOL_ERROR_PREFIX}result dropped, it does not fit in the context; "
+    "answer from what you have already seen"
+)
 
 
 class ToolRunner(Protocol):
@@ -74,6 +79,9 @@ class ExploreLimits(BaseModel):
     max_calls_per_step: int = Field(ge=1)
     # Measured on the prompt and answer tokens Ollama reports after each call.
     max_context_tokens: int = Field(ge=1)
+    # Largest prompt of the answer call, so that the answer fits after it. None
+    # (no limit) only in the recordings made before D56.
+    max_answer_prompt_tokens: int | None = Field(default=None, ge=1)
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
@@ -83,6 +91,7 @@ class ExploreLimits(BaseModel):
             max_context_tokens=int(
                 settings.num_ctx * settings.explore_context_pct / 100
             ),
+            max_answer_prompt_tokens=settings.num_ctx - settings.answer_reserve_tokens,
         )
 
 
@@ -202,6 +211,40 @@ def estimate_next_prompt_tokens(
     return max(measured, round(message_chars(messages) * tokens_per_char))
 
 
+def drop_what_does_not_fit(
+    response: LlmResponse,
+    sent: list[Message],
+    results: list[ToolResult],
+    max_tokens: int | None,
+) -> list[Message]:
+    """The conversation after a last turn, with room left for the answer.
+
+    While the estimated prompt is over ``max_tokens``, the longest result of the
+    turn is replaced by a short note. Earlier turns are not touched: they fit in
+    the context budget, or their turn would have been the last.
+    """
+    turn = [_tool_message(result) for result in results]
+    messages = [*sent, _assistant_message(response), *turn]
+    if max_tokens is None:
+        return messages
+    longest_first = sorted(
+        range(len(turn)), key=lambda i: len(turn[i]["content"]), reverse=True
+    )
+    for index in longest_first:
+        if estimate_next_prompt_tokens(response, sent, messages) <= max_tokens:
+            break
+        if len(turn[index]["content"]) <= len(DROPPED_RESULT):
+            break  # the note would not be shorter
+        logger.warning(
+            "%s: the result of %s does not fit in the context, dropped",
+            response.model,
+            results[index].call.name,
+        )
+        turn[index] = {**turn[index], "content": DROPPED_RESULT}
+        messages = [*sent, _assistant_message(response), *turn]
+    return messages
+
+
 def explore(
     client: OllamaClient,
     prompt: Prompt,
@@ -216,8 +259,12 @@ def explore(
     Before each call after the first, the size of the next prompt is estimated
     (``estimate_next_prompt_tokens``), tool results included; if it reaches the
     context budget, the phase ends without making the call. The budget stays
-    below ``num_ctx`` to leave room for the final request and answer. Raises
-    ``LlmError`` if a call fails; the failed call is still logged.
+    below ``num_ctx`` to leave room for the final request and answer; one turn
+    can still go far over it, so when a limit ends the phase the last results
+    that do not fit are dropped (``drop_what_does_not_fit``). The log keeps them:
+    the explore record has what the tools returned, the answer record what the
+    model was sent. Raises ``LlmError`` if a call fails; the failed call is still
+    logged.
     """
     definitions = tool_definitions()
     steps: list[ExploreStep] = []
@@ -288,7 +335,11 @@ def explore(
                 limits.max_context_tokens,
             )
             return Exploration(
-                messages=messages, steps=steps, end=ExploreEnd.CONTEXT_BUDGET
+                messages=drop_what_does_not_fit(
+                    response, sent, results, limits.max_answer_prompt_tokens
+                ),
+                steps=steps,
+                end=ExploreEnd.CONTEXT_BUDGET,
             )
         logger.info(
             "%s %s: step %d called %s",
@@ -362,6 +413,7 @@ def run_agent(
         prompt_id=prompt.id,
         attempts=result.attempts,
         rule_set=RuleSet(rules=result.value),
+        rejected=result.errors,
         exploration=exploration.steps,
         exploration_end=exploration.end,
     )

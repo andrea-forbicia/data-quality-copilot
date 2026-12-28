@@ -3,7 +3,7 @@
 import polars as pl
 import pytest
 
-from dq_copilot.logical_types import LogicalType, logical_type
+from dq_copilot.logical_types import LogicalType, json_safe, logical_type
 
 
 @pytest.mark.parametrize(
@@ -29,3 +29,11 @@ from dq_copilot.logical_types import LogicalType, logical_type
 )
 def test_logical_type(dtype: pl.DataType, expected: LogicalType | None) -> None:
     assert logical_type(dtype) == expected
+
+
+def test_json_safe_turns_what_json_cannot_hold_into_text() -> None:
+    inf = float("inf")
+
+    assert json_safe([float("nan"), inf, -inf]) == ["NaN", "Infinity", "-Infinity"]
+    assert json_safe({"image": b"\xff\xfe"}) == {"image": "<binary, 2 bytes>"}
+    assert json_safe([1.5, None, "x", True]) == [1.5, None, "x", True]

@@ -8,7 +8,7 @@ column that exists), so every rule is also validated by the Pydantic models.
 Rules are validated one by one: a bad rule does not discard the good ones. If
 some are invalid, their errors go back to the model, which answers again with
 the whole corrected list, up to ``max_attempts`` calls (``ask_with_retries``).
-After the last attempt the valid rules of the last answer are kept and the
+If no answer is all valid, the valid rules of the best one are kept and its
 rejected ones are reported. Every call is written to the call log.
 """
 
@@ -43,11 +43,8 @@ class Proposal(BaseModel):
     prompt_id: str
     attempts: list[Attempt]
     rule_set: RuleSet
-
-    @property
-    def rejected(self) -> list[str]:
-        """Errors of the rules dropped from the last answer; empty if all valid."""
-        return self.attempts[-1].errors
+    # Errors of the rules dropped from the answer kept; empty if all valid.
+    rejected: list[str]
 
 
 def rule_set_schema() -> dict[str, Any]:
@@ -59,7 +56,7 @@ def rule_set_schema() -> dict[str, Any]:
     return RuleSet.model_json_schema()
 
 
-def check_answer(content: str, columns: list[str]) -> Checked[list[Rule]]:
+def check_answer(content: str, columns: list[str]) -> Checked[Rule]:
     """Validate each rule of an answer on its own, with the dataset's columns."""
     try:
         items = items_of(content, "rules")
@@ -91,8 +88,8 @@ def propose_rules(
 ) -> Proposal:
     """Ask the model for rules, sending validation errors back up to the limit.
 
-    Raises ``LlmError`` if a call fails: retrying would not change the outcome.
-    The failed call is still written to ``call_log``.
+    Raises ``LlmError`` if a call fails before any valid rule was written. The
+    failed call is still written to ``call_log``.
     """
     columns = [column.name for column in profile.columns]
     result = ask_with_retries(
@@ -109,4 +106,5 @@ def propose_rules(
         prompt_id=prompt.id,
         attempts=result.attempts,
         rule_set=RuleSet(rules=result.value),
+        rejected=result.errors,
     )

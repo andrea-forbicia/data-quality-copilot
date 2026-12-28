@@ -319,7 +319,7 @@ With these rules Online Retail goes from 2,947 to 2,595 characters and Palmer Pe
 
 **Decision:**
 - **Per-rule validation.** `check_answer` reads the `rules` list and validates every rule on its own (`TypeAdapter(Rule).validate_json`, the same strict checks as a rule file). The valid rules are kept; each error becomes one line the model can act on, such as `rules[1].range: min must not be greater than max`. An answer that is not even a JSON object with a `rules` list is one error and no rules.
-- **Retry as a continuation of the conversation.** If an answer has errors, the next call adds the model's answer as an assistant message and the errors as a user message (`prompts/propose_rules/v1/retry.md`), asking for the whole corrected list. After `DQ_MAX_ATTEMPTS` calls (default 3) the valid rules of the last answer are kept, and the errors of the rejected ones are logged at ERROR level and returned in `Proposal.rejected`. `Proposal.attempts` keeps every response with its errors, ready for the JSONL log of step 2.5.
+- **Retry as a continuation of the conversation.** If an answer has errors, the next call adds the model's answer as an assistant message and the errors as a user message (`prompts/propose_rules/v1/retry.md`), asking for the whole corrected list. After `DQ_MAX_ATTEMPTS` calls (default 3) the valid rules of the last answer are kept (since D55, of the best one), and the errors of the rejected ones are logged at ERROR level and returned in `Proposal.rejected`. `Proposal.attempts` keeps every response with its errors, ready for the JSONL log of step 2.5.
 - **Only validation errors are retried.** An `LlmError` (Ollama not running, missing model, timeout, truncated answer) stops at once: the same request would fail the same way.
 - **Columns checked against the dataset.** `ColumnRule` checks `column` against a list passed as Pydantic validation context (`{"columns": [...]}`), so an invented or misspelled column (`customerid` for `CustomerID`) is a validation error the model can correct. Without context, as for a hand-written rule file, the check is skipped and the engine reports the column as before. `propose_rules` now takes the `LlmProfile` and gets the column names from it.
 - **Datetime bounds have their own JSON schema.** The datetime branch of `Bound` declares `{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?$"}` with `WithJsonSchema`, instead of Pydantic's default `"format": "date-time"`.
@@ -485,7 +485,7 @@ All three runs gave valid rules at the first answer attempt. So whether the mode
 - *Before:* the second explore call had a prompt of 7243 tokens, over the budget, because the check ran on the 3667 tokens of the first call.
 - *After:* the estimate for the second call was 7125 tokens, so the phase ended without making it. The answer call, which has no tool definitions but has the final message, had a prompt of 6515 tokens and an answer of 278.
 
-**Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules.
+**Known limit:** the budget protects the explore phase. When it stops the phase, the last results stay in the conversation, so the answer phase can start above the budget (6515 tokens above). It still has to fit its answer in `num_ctx` (8192). A rule list is a few hundred tokens, so this is not a problem today, but a long answer could still be cut. The client then reports a truncated answer as an `LlmError`, never as partial rules. (Solved by D56.)
 
 ## D30 - Tool results logged in the record of the LLM call that asked for them (2026-12-06, step 3.4)
 
@@ -985,3 +985,42 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Rejected:**
 - Keeping midnight and documenting it: the engine stays as it is and matches SQL, but it is a known trap, and telling the models would mean a new prompt version, new recordings and a new evaluation.
+
+## D55 - When no answer is all valid, keep the best attempt, not the last (2026-12-28, review of the LLM code)
+
+**Context:** D23 validates every rule on its own, so that one bad rule does not discard the good ones. But only the last answer counted, and a retry can make things worse. With 14 valid rules and one invalid in the first answer, all 14 were lost if the second answer was cut at the token limit, if the next ones were not JSON, or if the model repeated only the rule to fix. It never showed in the evaluations: one run out of 198 needed a second attempt, and it worked.
+
+**Decision:** if no answer is free of errors, the one with the most valid items is kept, the latest if several have as many. If a call fails (`LlmError`) after an answer with valid items, those are kept and the failure is logged; the error is raised only when there is nothing to keep. `rejected` holds the errors of the answer that was kept. The same loop serves the explanations.
+
+**Rationale:**
+- It extends the principle of D23 from one answer to the whole task.
+- One answer is consistent, because the model wrote its rules together, and easy to find in the call log.
+- An answer with no errors is still final, even with fewer rules: the retry message tells the model it may remove a rule it cannot correct.
+
+**Rejected:**
+- The union of the valid rules of every attempt: nothing is ever lost, but it can mix two versions of the same rule, such as two ranges on one column, and needs more logic to choose.
+- Keeping the last answer: simpler, but it contradicts D23 in the cases above.
+
+**Also fixed in the same review:**
+- A binary column in a Parquet file made the tools, the explanations, the JSON report and `/check` fail; its values are now shown as `<binary, N bytes>`. NaN and infinity were shown to the model and in the report as `null`, like a missing value; they are now text.
+- A long list in one cell was sent to the model whole; it is truncated like text.
+- The README states how wide a table can be: with columns like those of Adult the prompt fills the default context at about 60 columns. Ollama refuses a longer prompt with an error, it does not shorten it (checked with a real call).
+
+## D56 - Tool results that leave no room for the answer are dropped (2026-12-28, review of the LLM code)
+
+**Context:** the context budget of D29 ends the explore phase, but the results of the last turn stay in the conversation. One turn within every limit can fill the context: on Adult, 20 sample rows and the profiles of 7 columns gave an answer prompt of 7,689 tokens out of 8,192. The answer was cut after 503 tokens and the whole run was lost.
+
+**Decision:** when the budget ends the phase, the size of the answer prompt is estimated as in D29. While it leaves fewer than `DQ_ANSWER_RESERVE_TOKENS` (default 768) free in `num_ctx`, the longest result of the last turn is replaced by a note: `error: result dropped, it does not fit in the context; answer from what you have already seen`. The call log keeps both sides: the explore record has what the tool returned, the answer record what the model was sent.
+
+**Rationale:**
+- It prevents the failure instead of repairing it, and the model keeps everything else it has seen. The longest result first means the fewest results lost.
+- The threshold comes from the saved evaluations: an answer takes 434 output tokens at the median and 972 at the 95th percentile. The estimate is 6% to 27% above the real prompt, because the answer call has no tool definitions, so a reserve of 768 leaves in practice more than 1,000.
+- With 768, no saved run with tools changes (checked on the logs of all of them), so the published numbers still describe the current code. A reserve of 1,024 would have changed 7.
+
+**Checked:** the same turn on Adult now drops `sample_rows`, sends a prompt of 5,597 tokens and gives 17 valid rules.
+
+**Known limit:** a very long answer (the longest seen is 1,577 tokens) could still be cut after a nearly full prompt.
+
+**Rejected:**
+- Asking again with the profile only when the answer is cut: simpler, but it throws away the whole exploration and pays one more call, after waiting for the one that failed.
+- Dropping results as soon as the 60% budget is passed: more room, but it takes away results that fit today and would mean measuring the tools mode again.

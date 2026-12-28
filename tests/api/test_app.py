@@ -471,3 +471,19 @@ def test_a_rule_with_a_missing_field_gets_422_with_the_location(
     assert error["type"] == "missing"
     assert error["loc"][:4] == ["body", "rules", "rules", 0]
     assert error["loc"][-1] == "column"
+
+
+def test_check_a_parquet_file_with_a_binary_column(settings: Settings) -> None:
+    buffer = io.BytesIO()
+    pl.DataFrame({"id": [1, 1], "blob": [b"\xff", b"\x00"]}).write_parquet(buffer)
+    rules = {"rules": [{"rule": "unique", "column": "id"}]}
+    client = client_for(settings, FakeOllama({}))
+
+    response = client.post(
+        "/check",
+        files={**dataset("d.parquet", buffer.getvalue()), **rule_file(rules)},
+    )
+
+    assert response.status_code == 200
+    example = response.json()["results"][0]["examples"][0]
+    assert example["values"]["blob"] == "<binary, 1 bytes>"
