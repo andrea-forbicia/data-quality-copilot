@@ -73,6 +73,7 @@ def test_not_null_default_threshold_is_zero() -> None:
         {"rule": "allowed_values", "column": "a", "values": [None]},
         {"rule": "regex", "column": "a", "pattern": "(?=x)"},  # look-around
         {"rule": "regex", "column": "a", "pattern": "("},  # does not compile
+        {"rule": "regex", "column": "a", "pattern": "a)|(?:b"},  # escapes the anchor
         {"rule": "regex", "column": "a", "pattern": "a" * 501},  # too long
         {"rule": "type", "column": "a", "expected": "Int64"},  # not a logical type
         {"rule": "row_count", "min": -1},

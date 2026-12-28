@@ -214,9 +214,12 @@ class RegexRule(ColumnRule):
     @field_validator("pattern")
     @classmethod
     def check_compiles(cls, pattern: str) -> str:
-        # Compile with the same engine that will run the rule.
+        # Compile with the same engine that will run the rule. The pattern must
+        # also compile alone: "a)|(?:b" is valid only once anchored, where it
+        # closes the group of the anchor and escapes it.
         try:
-            pl.Series([""], dtype=pl.String).str.contains(anchor(pattern))
+            for candidate in (pattern, anchor(pattern)):
+                pl.Series([""], dtype=pl.String).str.contains(candidate)
         except pl.exceptions.ComputeError as error:
             raise ValueError(f"invalid regex for the Polars engine: {error}") from None
         return pattern

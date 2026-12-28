@@ -9,6 +9,7 @@ Nulls are handled by ``not_null`` only: every other rule ignores them, so a
 missing value is never counted twice.
 """
 
+import sys
 from datetime import date
 from enum import StrEnum
 from typing import Any
@@ -109,7 +110,23 @@ def _as_list(values: list, dtype: pl.DataType) -> pl.Series:
     return pl.Series(values, dtype=dtype).implode()
 
 
-def _allowed_values_expr(rule: AllowedValuesRule, kind: LogicalType | None) -> pl.Expr:
+def _as_integers(values: list) -> list[int]:
+    """The values an integer column can hold; the others can never match.
+
+    A float with decimals never equals an integer, nor does a number beyond 128
+    bits, the widest type the comparison uses.
+    """
+    integers = [int(v) for v in values if isinstance(v, int) or v.is_integer()]
+    return [v for v in integers if -(2**127) <= v < 2**127]
+
+
+def _as_floats(values: list) -> list[float]:
+    """The values as floats, without the integers too large to be one."""
+    return [float(v) for v in values if abs(v) <= sys.float_info.max]
+
+
+def _allowed_values_expr(rule: AllowedValuesRule, dtype: pl.DataType) -> pl.Expr:
+    kind = logical_type(dtype)
     values = rule.values
     column = pl.col(rule.column)
     if kind == LogicalType.STRING:
@@ -125,16 +142,21 @@ def _allowed_values_expr(rule: AllowedValuesRule, kind: LogicalType | None) -> p
             raise RuleNotApplicable("allowed_values on a numeric column needs numbers")
         if kind == LogicalType.INTEGER:
             # Compare integers exactly: going through floats would lose precision
-            # above 2**53. A float with decimals can never equal an integer.
-            integers = [int(v) for v in values if float(v).is_integer()]
-            return ~column.is_in(_as_list(integers, pl.Int64))
-        floats = [float(v) for v in values]
-        return ~column.cast(pl.Float64).is_in(_as_list(floats, pl.Float64))
+            # above 2**53. 128 bits hold every value of a 64-bit column, signed
+            # or not.
+            integers = _as_list(_as_integers(values), pl.Int128)
+            return ~column.cast(pl.Int128).is_in(integers)
+        # A Float32 column holds the 32-bit 0.1, which is not the 64-bit 0.1: the
+        # values are rounded to the type of the column, not the other way round.
+        float_type = dtype if kind == LogicalType.FLOAT else pl.Float64()
+        floats = pl.Series(_as_floats(values), dtype=pl.Float64).cast(float_type)
+        return ~column.cast(float_type).is_in(floats.implode())
     raise RuleNotApplicable(f"allowed_values does not support columns of type {kind}")
 
 
-def _violation_expr(rule: Rule, kind: LogicalType | None) -> pl.Expr:
+def _violation_expr(rule: Rule, dtype: pl.DataType) -> pl.Expr:
     """Expression that is true on the rows that break a row-level rule."""
+    kind = logical_type(dtype)
     column = pl.col(rule.column)
     match rule:
         case NotNullRule():
@@ -144,7 +166,7 @@ def _violation_expr(rule: Rule, kind: LogicalType | None) -> pl.Expr:
         case RangeRule():
             return _range_expr(rule, kind)
         case AllowedValuesRule():
-            return _allowed_values_expr(rule, kind)
+            return _allowed_values_expr(rule, dtype)
         case RegexRule():
             _require(kind, {LogicalType.STRING}, "regex")
             return ~column.cast(pl.String).str.contains(rule.full_pattern)
@@ -158,12 +180,10 @@ def row_index_name(df: pl.DataFrame) -> str:
     return name
 
 
-def _violating(
-    df: pl.DataFrame, rule: Rule, kind: LogicalType | None, index: str
-) -> pl.DataFrame:
+def _violating(df: pl.DataFrame, rule: Rule, index: str) -> pl.DataFrame:
     """The rows that break a row-level rule, with their position in ``index``."""
     # Nulls in a comparison give null, which means "no violation" here.
-    violates = _violation_expr(rule, kind).fill_null(False)
+    violates = _violation_expr(rule, df.schema[rule.column]).fill_null(False)
     return df.with_row_index(index).filter(violates)
 
 
@@ -178,14 +198,13 @@ def violating_positions(df: pl.DataFrame, rule: Rule) -> pl.Series:
     if isinstance(rule, RowCountRule | TypeRule):
         raise TypeError(f"not a row-level rule: {rule.rule}")
     index = row_index_name(df)
-    return _violating(df, rule, _column_type(df, rule.column), index)[index]
+    _column_type(df, rule.column)  # raises if the column is missing
+    return _violating(df, rule, index)[index]
 
 
-def _check_rows(
-    df: pl.DataFrame, rule: Rule, kind: LogicalType | None, n_examples: int
-) -> RuleResult:
+def _check_rows(df: pl.DataFrame, rule: Rule, n_examples: int) -> RuleResult:
     index = row_index_name(df)
-    violating = _violating(df, rule, kind, index)
+    violating = _violating(df, rule, index)
     count = violating.height
 
     message = None
@@ -232,7 +251,7 @@ def run_rule(
                 outcome=Outcome.PASSED if ok else Outcome.FAILED,
                 message=f"column type is {kind or 'other'}",
             )
-        return _check_rows(df, rule, kind, n_examples)
+        return _check_rows(df, rule, n_examples)
     except (RuleNotApplicable, pl.exceptions.PolarsError) as error:
         # PolarsError is a safety net for combinations not checked above.
         return RuleResult(rule=rule, outcome=Outcome.ERROR, message=str(error))
