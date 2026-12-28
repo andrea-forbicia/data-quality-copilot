@@ -16,7 +16,7 @@ Update this section at the end of every session.
 
 - **Current phase:** none, the roadmap is complete (phases 0-5)
 - **Last completed step:** 5.8
-- **Next step:** general code review in four blocks: 1. metrics (`evaluation/`, `rules/`), 2. LLM (`llm/`, `prompts/`), 3. API and container, 4. the rest. Blocks 1 (D53, D54) and 2 (D55, D56) are reviewed; next is block 3.
+- **Next step:** general code review in four blocks: 1. metrics (`evaluation/`, `rules/`), 2. LLM (`llm/`, `prompts/`), 3. API and container, 4. the rest. Blocks 1 (D53, D54), 2 (D55, D56) and 3 (D57, D58) are reviewed; next is block 4.
 - **Open notes:** the CV still shows the recall from before D53 (0.51 to 0.70): it is now 0.45 to 0.63.
 
 ## How to work with me
@@ -136,7 +136,7 @@ data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)
 prompts/       versioned prompts
-logs/          JSONL log of every LLM call (git-ignored)
+logs/          JSONL log of every LLM call (content git-ignored)
 examples/rules/ JSON rule files for the demo datasets, hand-written or proposed by the LLM
 examples/reports/ sample report of the README
 demo/          VHS script and demo GIF of the README
