@@ -105,18 +105,19 @@ Three public datasets (Penguins, Adult, Online Retail) with errors injected cell
 
 | Model | Mode | Recall | False alarm rate | Valid at 1st attempt | Tokens per run | Seconds per run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `qwen3.5:9b` | profile | 0.70 ± 0.05 | 0.33 | 100% | 3,514 | 17.7 |
-| `qwen3.5:9b` | tools | 0.67 ± 0.03 | 0.24 | 100% | 11,700 | 28.0 |
-| `gemma4:12b` | profile | 0.64 ± 0.03 | 0.12 | 100% | 3,418 | 8.9 |
-| `gemma4:12b` | tools | 0.61 ± 0.05 | 0.08 | 100% | 21,489 | 16.5 |
-| `llama3.1:8b` | profile | 0.66 ± 0.19 | 0.26 | 100% | 2,953 | 9.9 |
-| `llama3.1:8b` | tools | 0.28 ± 0.12 | 0.18 | 87% | 7,107 | 16.7 |
+| `qwen3.5:9b` | profile | 0.63 ± 0.06 | 0.33 | 100% | 3,514 | 17.7 |
+| `qwen3.5:9b` | tools | 0.63 ± 0.02 | 0.24 | 100% | 11,700 | 28.0 |
+| `gemma4:12b` | profile | 0.56 ± 0.03 | 0.12 | 100% | 3,418 | 8.9 |
+| `gemma4:12b` | tools | 0.56 ± 0.04 | 0.08 | 100% | 21,489 | 16.5 |
+| `llama3.1:8b` | profile | 0.46 ± 0.11 | 0.26 | 100% | 2,953 | 9.9 |
+| `llama3.1:8b` | tools | 0.26 ± 0.08 | 0.18 | 87% | 7,107 | 16.7 |
 
-**Recall** is the share of injected errors flagged by a proposed rule; the **false alarm rate** is the share of proposed rules that fail on the source dataset, before injection. Ollama 0.40.19 on an RTX 4060 Ti 16 GB.
+**Recall** is the share of injected errors that a proposed rule flags without also flagging the original value of the same cell, so a rule that flags everything scores nothing; the **false alarm rate** is the share of proposed rules that fail on the source dataset, before injection. Ollama 0.40.19 on an RTX 4060 Ti 16 GB.
 
-- **Prompt v2 came from an error analysis** of the first evaluation and raised the recall of five combinations out of six: `qwen3.5:9b` went from 0.51 to 0.70 without tools and from 0.37 to 0.67 with tools.
-- **Tools do not pay off yet:** with tools the recall is close to the one without (0.67 against 0.70 for `qwen3.5:9b`) for 3.3 times the tokens, and `llama3.1:8b` does much worse with them. The API therefore uses the compact profile by default.
+- **Prompt v2 came from an error analysis** of the first evaluation and clearly raised the recall of `qwen3.5:9b` and `gemma4:12b`: `qwen3.5:9b` went from 0.45 to 0.63 without tools and from 0.35 to 0.63 with tools.
+- **Tools do not pay off yet:** `qwen3.5:9b` and `gemma4:12b` reach the same recall with and without them, for 3.3 and 6.3 times the tokens, and `llama3.1:8b` does much worse with them. The API therefore uses the compact profile by default.
 - **`gemma4:12b` raises the fewest false alarms** and is the fastest; `qwen3.5:9b` has the highest mean recall.
+- **The metric was corrected after a review:** the first version of the recall also rewarded rules that flag nearly every row, and gave 0.51 and 0.70 instead of 0.45 and 0.63 ([D53](docs/decisions.md)).
 
 Every number comes from a committed folder of `eval/results/` and can be recomputed without calling the LLM. The results by dataset, the v1 to v2 comparison and the setup are in [`docs/metrics.md`](docs/metrics.md).
 

@@ -598,7 +598,7 @@ Checked on the real files: the cells that differ from the source are exactly the
 
 **Decision:** `dq_copilot.evaluation.metrics`, pure functions with no LLM call.
 - **Flagged cells:** a rule flags the (row, column) cells that break it **only if it failed**. A `not_null` within its threshold passed, so it raises no alarm and flags nothing. `type` and `row_count` check a whole column or table and flag no rows; a rule that could not run flags nothing. The engine has a new `violating_positions`, which reuses the same expression as `run_rule`, because a report needs a few examples and the evaluation needs every row.
-- **Recall (4.2.1): an injected error is caught only when a failed rule on the same column flags its row.** It is computed in total and per injection (column and error type). Duplicate rows are counted apart, as "not detectable by the current catalog" (D33).
+- **Recall (4.2.1), corrected by D53: an injected error is caught only when a failed rule on the same column flags its row.** It is computed in total and per injection (column and error type). Duplicate rows are counted apart, as "not detectable by the current catalog" (D33).
 - **False alarms (4.2.2): per rule, on the source.** The rules proposed on the corrupted dataset are run on the source dataset. A rule that fails there is a false alarm. The rate is the share among the rules that ran; a rule that could not run is reported but is neither. Each rule also gets the share of source rows it flags.
 - **First-attempt validity (4.2.3):** a run is valid at the first attempt when its first `answer` call (attempt 1) passed validation. Explore calls do not count: they are not validated against the schema. The rate is the share of runs.
 - **Latency and tokens (4.2.4):** summed over every call of a `run_id`, explore and answer, with the time of the tools kept apart from the time of the LLM. A call that failed has no tokens and counts as zero.
@@ -710,7 +710,7 @@ Checked on the real files: the cells that differ from the source are exactly the
 - One correction per version (v2, v3, v4), each measured (ablation): each change attributable, but three runs, about an hour of GPU and 3 MB of results each, effects probably not distinguishable with 5 seeds, and an order-dependent result.
 - v2 only for `propose_rules`, the tool prompt left at v1: less work, but the comparison with and without tools would no longer be at parity, and the worst behavior of the tool mode would stay.
 
-**Measured** (`eval/results/20261206T135603Z`, details in `docs/metrics.md`): mean recall over the datasets, v1 → v2, 0.51 → 0.70 and 0.37 → 0.67 for `qwen3.5:9b` without and with tools, 0.49 → 0.64 and 0.45 → 0.61 for `gemma4:12b`, 0.50 → 0.66 and 0.29 → 0.28 for `llama3.1:8b`. For the four `qwen3.5:9b` and `gemma4:12b` combinations the ranges over the seeds do not overlap with v1. The false alarm rate rises without tools (stricter rules also fire on the pre-existing errors of the sources), and one `llama3.1:8b` run with tools was cut at the output token limit. The measure is on the same datasets the analysis looked at, so the gain on other data may be smaller.
+**Measured** (`eval/results/20261206T135603Z`, details in `docs/metrics.md`): mean recall over the datasets, v1 → v2, 0.51 → 0.70 and 0.37 → 0.67 for `qwen3.5:9b` without and with tools, 0.49 → 0.64 and 0.45 → 0.61 for `gemma4:12b`, 0.50 → 0.66 and 0.29 → 0.28 for `llama3.1:8b`. For the four `qwen3.5:9b` and `gemma4:12b` combinations the ranges over the seeds do not overlap with v1. The false alarm rate rises without tools (stricter rules also fire on the pre-existing errors of the sources), and one `llama3.1:8b` run with tools was cut at the output token limit. The measure is on the same datasets the analysis looked at, so the gain on other data may be smaller. These recalls use the first definition of D34; D53 corrects them.
 
 ## D39 - A synchronous, stateless HTTP API with FastAPI (2026-12-07, step 5.1)
 
@@ -729,7 +729,7 @@ Checked on the real files: the cells that differ from the source are exactly the
 **Rationale:**
 - Synchronous: the simplest to use (one `curl`) and to test, with no state between requests; 30 seconds is acceptable for a local, single-user service. One GPU serves one request at a time anyway, so a job queue would not make the answers faster.
 - Stateless: coherent with the synchronous choice, nothing to clean up, nothing lost at a container restart. Uploading the same dataset twice costs little at the sizes of the project.
-- Default `profile`: in the evaluation with the v2 prompts the recall with tools is close to the one without (0.67 against 0.70 for `qwen3.5:9b`) for 3.3 times the tokens and more time; the default follows the measurements, and tool calling stays available.
+- Default `profile`: in the evaluation with the v2 prompts the recall with tools is close to the one without (0.67 against 0.70 for `qwen3.5:9b`) for 3.3 times the tokens and more time; the default follows the measurements, and tool calling stays available. (With the recall corrected by D53 the two are equal, 0.63: the choice stands.)
 - A fixed model: a different model per request would make Ollama load another model into the GPU, seconds of waiting and more memory.
 
 **Rejected:**
@@ -946,3 +946,27 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Rejected:**
 - API only, with `/check` and a `jq` filter on its JSON: one interface, identical to the quick start, but JSON output and a long filter command are hard to read in a GIF.
+
+## D53 - Recall counts a catch only if the rule tells the error from the original value (2026-12-28, review of the evaluation)
+
+**Context:** a review of the whole evaluation found that the recall of D34 rewards useless rules. An error counted as caught when a failed rule on its column flagged its cell, no matter how many other cells the rule flagged. Two real cases on Online Retail: `unique` on `InvoiceNo`, which flags 99% of the source rows because an invoice has many lines, and `regex` `^INV-\d+$`, built by the model on an injected value, which flags every valid number. The first scored all the errors of the column, the second two thirds. The false alarm rate counts such a rule as one alarm among many, so it did not balance the recall.
+
+**Decision:** an injected error is caught only when a failed rule on its column flags the cell in the corrupted dataset **and does not flag the same cell in the source**, where it held its original value. The comparison is rule by rule, so a bad rule does not hide a good one on the same column. The three saved evaluations were scored again with `make score`, with no LLM call; `docs/metrics.md` and the README hold the new numbers.
+
+**Rationale:**
+- It measures what D34 meant to measure, whether the model understood the problem: a rule that treats the wrong value and the right one the same way has not found the error.
+- No threshold to choose or defend: the source holds the original value of every injected cell, in the same position (D33).
+- A rule that is only too strict keeps the credit it deserves: a minimum of 3400 on `body_mass_g` still catches 0 where the original was 4200, and loses only the cells whose original it would flag too.
+- Generate-then-score (D35) paid off: fixing the metric took seconds and no GPU time.
+
+**Effect:** no run scores higher than before. With the v2 prompts `qwen3.5:9b` goes from 0.70 to 0.63 without tools and from 0.67 to 0.63 with tools, `gemma4:12b` from 0.64 and 0.61 to 0.56 in both modes, `llama3.1:8b` without tools from 0.66 to 0.46. The conclusions on the prompts hold: for `qwen3.5:9b` and `gemma4:12b` the ranges of v1 and v2 still do not overlap. Two readings change: `llama3.1:8b` is no longer close to the other models, and the wrong formats of `InvoiceNo` are almost never caught (one run out of 60, a third of them).
+
+**Also fixed in the same review:**
+- `make score` compares the checksums of the corrupted data with `eval/injected.json`, and its config with the manifest of the runs: scoring on other data stops with an error instead of giving wrong numbers.
+- `allowed_values` no longer raises on numbers too large for the column, and compares a `Float32` column in 32 bits (`0.1` was reported as not allowed even when listed).
+- A `regex` must also compile alone: `a)|(?:b` was accepted, because it is valid only once anchored, where it escapes the anchor.
+
+**Rejected:**
+- Keeping the metric and stating the limit: no number changes, but a known flaw in the headline number is hard to defend.
+- Ignoring rules that flag more than a share of the source rows (10% or 50%): simple, but the threshold is arbitrary and moves the result (0.59 or 0.64 for `qwen3.5:9b` without tools).
+- Ignoring `unique` rules: it fixes the most common case, not the `regex` one.

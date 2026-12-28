@@ -16,8 +16,8 @@ Update this section at the end of every session.
 
 - **Current phase:** none, the roadmap is complete (phases 0-5)
 - **Last completed step:** 5.8
-- **Next step:** none planned
-- **Open notes:** none.
+- **Next step:** general code review in four blocks: 1. metrics (`evaluation/`, `rules/`), 2. LLM (`llm/`, `prompts/`), 3. API and container, 4. the rest. Block 1 is reviewed (D53); next is block 2.
+- **Open notes:** a `range` with a date `max` on a datetime column flags the rows of that day after midnight: choice pending. The CV still shows the recall from before D53 (0.51 to 0.70): it is now 0.45 to 0.63.
 
 ## How to work with me
 
