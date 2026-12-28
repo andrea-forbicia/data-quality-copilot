@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** 6 - Extensions (optional)
-- **Last completed step:** 5.8 (phase 5 complete)
-- **Next step:** 6.1, only if chosen: phase 6 is optional
+- **Current phase:** none, the roadmap is complete (phases 0-5)
+- **Last completed step:** 5.8
+- **Next step:** none planned
 - **Open notes:** none.
 
 ## How to work with me
