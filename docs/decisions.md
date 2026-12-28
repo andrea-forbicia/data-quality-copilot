@@ -1024,3 +1024,31 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 **Rejected:**
 - Asking again with the profile only when the answer is cut: simpler, but it throws away the whole exploration and pays one more call, after waiting for the one that failed.
 - Dropping results as soon as the 60% budget is passed: more room, but it takes away results that fit today and would mean measuring the tools mode again.
+
+## D57 - The call log of the containerized API: a committed folder, the UID of the host, a check at start-up (2026-12-28, review of the API)
+
+**Context:** Compose mounts `./logs` in the API container, so that the call log is a normal file on the host. The folder was git-ignored, so a fresh clone did not have it: Docker created it as root, and the API, which runs as a normal user, could not write in it. Whoever followed the README got a 500 from `/suggest-rules`, after waiting for the model download and for the LLM. It never showed on the development machine, where the folder existed, nor in the CI, which only called `/health`.
+
+**Decision:**
+- **`logs/` is committed empty** (`logs/.gitkeep`; its content stays ignored), so it belongs to who clones the repository.
+- **The image runs with the UID of the host:** the Makefile passes `HOST_UID` (`id -u`) to the `UID` build argument that the Dockerfile already had. The default stays 1000.
+- **The API checks the log at start-up** (`CallLog.check_writable`) and does not start if it cannot write it, with a message that says what to look at.
+- **The CI starts the container with `logs/` mounted** and checks that the log is on the host.
+
+**Rationale:**
+- The log is one of the things the project shows: it must be easy to open with `jq` or an editor.
+- Every LLM call must be logged, so an API that cannot log is broken. It is better to say so at start-up than after 15 seconds of LLM time.
+- The bug was in the first command of the README, and only a fresh clone could show it: the CI is always one.
+
+**Rejected:**
+- A named volume for the logs: the permissions always work, because Docker copies the owner from the image, but the log is no longer a file in the project folder.
+- Running the container as root: no permission problem, but more damage from a flaw, and log files owned by root on the host.
+
+**Known limit:** who runs `docker compose` without `make`, with a UID other than 1000, must set `HOST_UID`.
+
+**Checked** on a fresh clone with a new image: `/suggest-rules` on Penguins answers 200 and the log belongs to the user. With a folder owned by root the API stops at start-up with the message above.
+
+**Also fixed in the same review:**
+- A rule file that is not UTF-8 (`>` in Windows PowerShell writes UTF-16) and a NaN bound got a 500: now 422. A byte order mark is accepted.
+- `/health` needed a thread of the pool, so 45 slow LLM requests made it wait 4.5 seconds, more than the health check of the image allows. It is now `async`.
+- A few corrupted Parquet files (5 out of 1,500 damaged at random) make the Rust code of Polars panic, an exception that `except Exception` does not catch: now 422.
