@@ -138,9 +138,7 @@ def explanation_schema() -> dict[str, Any]:
     return ExplanationSet.model_json_schema()
 
 
-def check_explanations(
-    content: str, rule_ids: list[int]
-) -> Checked[list[RuleExplanation]]:
+def check_explanations(content: str, rule_ids: list[int]) -> Checked[RuleExplanation]:
     """Validate each explanation, and check that they cover exactly ``rule_ids``."""
     try:
         items = items_of(content, "explanations")
@@ -190,7 +188,8 @@ def explain_violations(
 ) -> Explanation:
     """Ask the model to explain every failed rule of the report.
 
-    Raises ``LlmError`` if a call fails; the failed call is still logged.
+    Raises ``LlmError`` if a call fails before any valid explanation was written;
+    the failed call is still logged.
     """
     view = to_report_view(report)
     rule_ids = [v.rule_id for v in view.violations]

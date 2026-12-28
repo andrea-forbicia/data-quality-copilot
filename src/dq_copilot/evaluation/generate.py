@@ -120,7 +120,7 @@ class GeneratedRun(BaseModel):
     calls: str
     # None when the run failed (``error``): no valid answer to keep.
     rule_set: RuleSet | None = None
-    # Errors of the rules dropped from the last answer.
+    # Errors of the rules dropped from the answer that was kept.
     rejected: list[str] = Field(default_factory=list)
     error: str | None = None
 

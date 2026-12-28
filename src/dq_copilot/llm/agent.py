@@ -362,6 +362,7 @@ def run_agent(
         prompt_id=prompt.id,
         attempts=result.attempts,
         rule_set=RuleSet(rules=result.value),
+        rejected=result.errors,
         exploration=exploration.steps,
         exploration_end=exploration.end,
     )

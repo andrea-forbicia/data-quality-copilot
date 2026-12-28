@@ -219,7 +219,36 @@ def test_llm_errors_are_not_retried() -> None:
     error = ollama.ResponseError("model 'nope' not found", status_code=404)
 
     with pytest.raises(LlmError):
-        propose(PARTLY_VALID, error, VALID)
+        propose("not JSON", error, VALID)
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        [Truncated('{"rules": [{"rule": "uni')],  # the retry is cut
+        ["{broken", "{broken"],
+        # Only the invalid rule again, without the valid one.
+        ['{"rules": [{"rule": "range", "column": "age", "min": 9, "max": 0}]}'] * 2,
+    ],
+)
+def test_a_worse_retry_does_not_lose_the_valid_rules(later: list[str]) -> None:
+    proposal, _ = propose(PARTLY_VALID, *later)
+
+    assert proposal.rule_set.rules == [NotNullRule(rule="not_null", column="age")]
+    # The errors are those of the answer kept, not of the last one.
+    assert proposal.rejected == ["rules[1].range: min must not be greater than max"]
+
+
+def test_an_answer_with_no_errors_wins_even_with_fewer_rules() -> None:
+    # The model may drop a rule on purpose: an all-valid answer is final.
+    two_valid = PARTLY_VALID.replace(
+        '{"rules": [', '{"rules": [{"rule": "unique", "column": "id"}, '
+    )
+
+    proposal, _ = propose(two_valid, VALID)
+
+    assert proposal.rule_set.rules == [UniqueRule(rule="unique", column="id")]
+    assert proposal.rejected == []
 
 
 def test_max_attempts_must_be_positive() -> None:
@@ -263,7 +292,7 @@ def test_a_failed_call_is_logged_before_the_error() -> None:
     error = ollama.ResponseError("model 'nope' not found", status_code=404)
 
     with pytest.raises(LlmError):
-        propose(PARTLY_VALID, error)
+        propose("not JSON", error)
 
     first, failed = read_call_log(LOG_PATH)
     assert failed.attempt == 2
