@@ -46,10 +46,14 @@ You need [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) with 
 make setup
 ```
 
-Start the API with the name of a model you already have (`ollama list` shows them); to keep the choice, write it in a `.env` file instead (see [`.env.example`](.env.example)):
+```bash
+cp .env.example .env
+```
+
+Open `.env` and write in `DQ_MODEL` the name of a model you already have (`ollama list` shows them), for example `DQ_MODEL=llama3.1:8b`. Then start the API:
 
 ```bash
-DQ_MODEL=llama3.1:8b make api
+make api
 ```
 
 From another terminal, ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
@@ -66,7 +70,7 @@ curl -F file=@data.csv -F rules=@rules.json -F explain=true http://127.0.0.1:800
 
 The interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
-**Which model:** any model in Ollama can be used, but the quality of the rules depends on it: the [evaluation](#evaluation-results) measured four. Without `DQ_MODEL` the API uses the best of them, `qwen4:35b-iq2s`, which was run on a GPU with 16 GB of memory; `make qwen4` installs it (25.5 GB to download). The default mode needs a model with tool calling; add `-F mode=profile` to `/suggest-rules` for the others.
+**Which model:** any model in Ollama can be used, but the quality of the rules depends on it: the [evaluation](#evaluation-results) measured four. The best of them, `qwen4:35b-iq2s`, was run on a GPU with 16 GB of memory; `make qwen4` installs it (25.5 GB to download). To try another model once, without changing `.env`: `DQ_MODEL=gemma4:12b make api`. The default mode needs a model with tool calling; add `-F mode=profile` to `/suggest-rules` for the others.
 
 **With Docker:** `make compose-up` runs the API in a container, still with the Ollama of your machine ([details](docs/usage.md#docker)).
 
@@ -113,7 +117,7 @@ Three public datasets (Penguins, Adult, Online Retail) with errors injected cell
 
 **Recall** is the share of injected errors that a proposed rule flags without also flagging the original value of the same cell, so a rule that flags everything scores nothing; the **false alarm rate** is the share of proposed rules that fail on the source dataset, before injection. Ollama 0.40.26 on an RTX 4060 Ti 16 GB.
 
-- **`qwen4:35b-iq2s` finds the most errors**, 0.90 with tools: its worst seed (0.82) is better than the best seed of any other model (0.70). It is the default model ([D62](docs/decisions.md)).
+- **`qwen4:35b-iq2s` finds the most errors**, 0.90 with tools: its worst seed (0.82) is better than the best seed of any other model (0.70).
 - **Tools pay off only with the strongest model:** they take `qwen4:35b-iq2s` from 0.74 to 0.90 for 3.1 times the tokens and 5 more seconds, change nothing for `qwen3.5:9b` and `gemma4:12b`, and hurt `llama3.1:8b`. The API uses them by default ([D63](docs/decisions.md)).
 - **`gemma4:12b` raises the fewest false alarms**, 0.08 with tools, but finds 0.56 of the errors.
 - **Prompt v2 came from an error analysis** of the first evaluation, and raised the recall of `qwen3.5:9b` from 0.45 to 0.63 without tools and from 0.35 to 0.63 with tools (measured on Ollama 0.40.19).

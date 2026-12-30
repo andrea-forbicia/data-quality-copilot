@@ -1280,3 +1280,19 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - A normal container network with Ollama on `0.0.0.0`: better isolation, but everyone would have to reconfigure Ollama and expose it beyond the loopback.
 
 **Checked by hand** on WSL2 with Penguins: the container listens only on `127.0.0.1`; `/suggest-rules` answers 200 with `qwen4:35b-iq2s` and tools, and with `llama3.1:8b` in both modes. With a model that is not installed it answers 502 and lists the installed ones, while `/profile` answers 200.
+
+## D69 - No default model: it is chosen in `.env` (2026-12-30)
+
+**Context:** after D66 the default was still `qwen4:35b-iq2s`, a 25 GB model that few people have. On the development machine too the model changes often.
+
+**Decision:** `DQ_MODEL` has no default. It is written in `.env`, or in the shell for a single run. Without it the API starts, and a request that needs the LLM gets the error of D67, with the installed models. This replaces the default of D62 and D64. `make eval` and `make record` keep `qwen4:35b-iq2s` as the model they use without `--models`.
+
+**Rationale:**
+- No model is right for every machine, so the project does not pretend to know it.
+- `.env` is git-ignored: changing model does not touch the code or the repository.
+- The evaluation is different: it must repeat the same measure, so its model is fixed in the code and not taken from the `.env` of who runs it.
+
+**Price:** one more step before the first start: copy `.env.example` and write one name.
+
+**Rejected:**
+- Refusing to start without a model: the error comes earlier, but `/profile` and `/check` without explanations do not need one.

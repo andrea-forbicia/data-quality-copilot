@@ -21,9 +21,9 @@ The unit tests never call the LLM: they replay real answers recorded in `tests/f
 
 ## Configuration
 
-The LLM settings (Ollama URL, model, temperature, seed, timeouts, retries, prompt versions) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](../.env.example) to `.env` to change them. Every variable is documented there, with its default.
+The LLM settings (Ollama URL, model, temperature, seed, timeouts, retries, prompt versions) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](../.env.example) to `.env` to change them. Every variable is documented there, with its default. A variable set in the shell wins over `.env`.
 
-`DQ_MODEL` accepts any model of `ollama list` (D66). The default, `qwen4:35b-iq2s`, is not in the Ollama library: `make qwen4` downloads it from Hugging Face (25.5 GB), verifies its checksums and creates it in Ollama; the files in `models/qwen4/` can then be deleted. If the model is not installed, the error lists the installed ones (D67).
+`DQ_MODEL` is the only one with no default: write there any model of `ollama list` (D66, D69). The settings are read at start-up, so restart the API after a change. `qwen4:35b-iq2s`, the best of the evaluation, is not in the Ollama library: `make qwen4` downloads it from Hugging Face (25.5 GB), verifies its checksums and creates it in Ollama; the files in `models/qwen4/` can then be deleted. If no model is chosen, or it is not installed, the error lists the installed ones (D67).
 
 ## Data
 

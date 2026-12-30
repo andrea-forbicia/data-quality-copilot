@@ -101,14 +101,17 @@ class OllamaClient:
 
     def _request(self, **kwargs: Any) -> tuple[ollama.ChatResponse, float]:
         """One request to Ollama, with its latency; failures become ``LlmError``."""
+        if not self.model:
+            raise LlmError(f"no model chosen; {self._how_to_choose()}")
         start = time.perf_counter()
         try:
             response = self._client.chat(model=self.model, **kwargs)
         except ollama.ResponseError as error:
             latency = time.perf_counter() - start
             # 404 means that Ollama does not have the model.
-            missing = error.status_code == 404
-            reason = self._missing_model() if missing else str(error)
+            reason = str(error)
+            if error.status_code == 404:
+                reason = f"model not found in Ollama; {self._how_to_choose()}"
             raise LlmError(f"{self.model}: {reason}", latency_s=latency) from error
         except (ConnectionError, httpx.HTTPError) as error:
             # Ollama not running, wrong URL, or no answer within the timeout.
@@ -118,22 +121,22 @@ class OllamaClient:
             ) from error
         return response, time.perf_counter() - start
 
-    def _missing_model(self) -> str:
-        """Say that the model is not installed, and which ones are (D67)."""
+    def _how_to_choose(self) -> str:
+        """Say how to choose a model, and which ones are installed (D67)."""
         try:
             models = self._client.list().models
         except (ollama.ResponseError, ConnectionError, httpx.HTTPError):
             # The list only helps the reader: without it the error is still clear.
-            return "model not found in Ollama; set DQ_MODEL to an installed model"
+            return "set DQ_MODEL, for example in .env, to an installed model"
         names = sorted(model.model for model in models if model.model)
         if not names:
             return (
-                "model not found in Ollama, which has no models: install one with "
-                "`ollama pull` and set DQ_MODEL to its name"
+                "Ollama has no models: install one with `ollama pull`, then set "
+                "DQ_MODEL, for example in .env, to its name"
             )
         return (
-            "model not found in Ollama; set DQ_MODEL to one of the installed "
-            f"models: {', '.join(names)}"
+            "set DQ_MODEL, for example in .env, to one of the installed models: "
+            f"{', '.join(names)}"
         )
 
     def load(self) -> float:

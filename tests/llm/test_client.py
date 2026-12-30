@@ -12,8 +12,9 @@ from dq_copilot.settings import Settings
 
 
 @pytest.fixture(autouse=True)
-def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ignore any DQ_ variable set in the developer's shell."""
+def clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Ignore any DQ_ variable set in the developer's shell or .env."""
+    monkeypatch.chdir(tmp_path)
     for name in Settings.model_fields:
         monkeypatch.delenv(f"DQ_{name.upper()}", raising=False)
 
@@ -98,7 +99,7 @@ def test_chat_sends_tools_and_returns_tool_calls() -> None:
     ]
     fake = FakeOllama(reply)
 
-    response = OllamaClient(Settings(), client=fake).chat([], tools=[tool])
+    response = OllamaClient(Settings(model="a:1b"), client=fake).chat([], tools=[tool])
 
     assert fake.calls[0]["tools"] == [tool]
     assert response.tool_calls == [ToolCall(name="sample_rows", arguments={"n": 3})]
@@ -159,7 +160,7 @@ def test_truncated_answer_is_an_error() -> None:
     fake = FakeOllama(answer('{"rules": [{"rule": "uni', done_reason="length"))
 
     with pytest.raises(LlmError, match="answer cut after 3 tokens") as caught:
-        OllamaClient(Settings(), client=fake).chat([])
+        OllamaClient(Settings(model="qwen4:35b-iq2s"), client=fake).chat([])
 
     # The partial answer travels with the error, for the call log.
     assert caught.value.response is not None
@@ -176,7 +177,7 @@ def test_truncated_answer_is_an_error() -> None:
     ],
 )
 def test_failures_become_llm_error(error: Exception) -> None:
-    client = OllamaClient(Settings(), client=FakeOllama(error))
+    client = OllamaClient(Settings(model="qwen4:35b-iq2s"), client=FakeOllama(error))
 
     with pytest.raises(LlmError, match="qwen4:35b-iq2s") as caught:
         client.chat([{"role": "user", "content": "hi"}])
@@ -189,8 +190,8 @@ def test_failures_become_llm_error(error: Exception) -> None:
     ("installed", "expected"),
     [
         (["llama3.1:8b", "gemma4:12b"], "installed models: gemma4:12b, llama3.1:8b"),
-        ([], "has no models: install one with `ollama pull`"),
-        (ConnectionError("gone"), "set DQ_MODEL to an installed model"),
+        ([], "Ollama has no models: install one with `ollama pull`"),
+        (ConnectionError("gone"), "to an installed model"),
     ],
 )
 def test_a_missing_model_lists_the_installed_ones(
@@ -206,9 +207,18 @@ def test_a_missing_model_lists_the_installed_ones(
     assert expected in str(caught.value)
 
 
+def test_without_a_model_ollama_is_not_called() -> None:
+    fake = FakeOllama(answer("{}"), ["llama3.1:8b"])
+
+    with pytest.raises(LlmError, match="no model chosen.*models: llama3.1:8b"):
+        OllamaClient(Settings(), client=fake).chat([])
+
+    assert fake.calls == []
+
+
 def test_other_ollama_errors_keep_their_message() -> None:
     error = ollama.ResponseError("nope does not support tools", status_code=400)
-    client = OllamaClient(Settings(), client=FakeOllama(error, ["llama3.1:8b"]))
+    client = OllamaClient(Settings(model="nope"), client=FakeOllama(error, ["a:1b"]))
 
     with pytest.raises(LlmError, match="does not support tools") as caught:
         client.chat([])
@@ -222,7 +232,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     settings = Settings()
 
     assert str(settings.ollama_url) == "http://localhost:11434/"
-    assert settings.model == "qwen4:35b-iq2s"
+    assert settings.model == ""  # chosen by the user (D69)
     assert settings.request_timeout_s == 300
     assert (settings.temperature, settings.seed, settings.think) == (0.3, 1, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
@@ -254,7 +264,6 @@ def test_settings_from_environment_and_env_file(
         ("DQ_OLLAMA_URL", "not a url"),
         ("DQ_REQUEST_TIMEOUT_S", "abc"),
         ("DQ_REQUEST_TIMEOUT_S", "0"),
-        ("DQ_MODEL", ""),
         ("DQ_TEMPERATURE", "-1"),
         ("DQ_THINK", "maybe"),
         ("DQ_NUM_CTX", "512"),
@@ -292,7 +301,7 @@ def test_env_example_lists_every_setting() -> None:
 
 def test_load_sends_no_messages_and_the_same_options() -> None:
     fake = FakeOllama(answer(""))
-    client = OllamaClient(Settings(), client=fake)
+    client = OllamaClient(Settings(model="qwen4:35b-iq2s"), client=fake)
 
     assert client.load() >= 0
 
@@ -303,7 +312,7 @@ def test_load_sends_no_messages_and_the_same_options() -> None:
 
 def test_load_failure_is_llm_error() -> None:
     error = ollama.ResponseError("model 'nope' not found", status_code=404)
-    client = OllamaClient(Settings(), client=FakeOllama(error))
+    client = OllamaClient(Settings(model="qwen4:35b-iq2s"), client=FakeOllama(error))
 
     with pytest.raises(LlmError, match="not found"):
         client.load()

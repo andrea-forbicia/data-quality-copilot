@@ -15,7 +15,7 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** none, the roadmap is complete (phases 0-8)
-- **Last completed step:** 8.4
+- **Last completed step:** 8.5
 - **Next step:** none planned.
 - **Open notes:** none.
 
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (JSON mode, installed by `make qwen4`), the default and the only model used in development since D64; users choose theirs with `DQ_MODEL` (D66); `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` only in the committed evaluations; temperature 0.3, fixed seed | decided |
+| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (JSON mode, installed by `make qwen4`), the only model `make eval` and `make record` use without `--models`; everywhere else the model comes from `DQ_MODEL`, which has no default (D69); `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` only in the committed evaluations; temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
@@ -104,7 +104,7 @@ Add a new type only after discussing it with me.
 `Makefile` targets (run `make` alone to list them):
 
 - `make setup`: `uv sync` and install the pre-commit hooks
-- `make qwen4`: download `qwen4:35b-iq2s` from Hugging Face into `models/qwen4/` (25.5 GB, resumable, SHA-256 verified) and create it in the local Ollama; optional, any installed model works with `DQ_MODEL`
+- `make qwen4`: download `qwen4:35b-iq2s` from Hugging Face into `models/qwen4/` (25.5 GB, resumable, SHA-256 verified) and create it in the local Ollama; optional, any installed model works with `DQ_MODEL` in `.env`
 - `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files and the headerless Adult CSV to Parquet
 - `make inject`: write the datasets with injected errors and the list of every error into `eval/data/` (needs `make data`); update `eval/injected.json`
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads

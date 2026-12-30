@@ -124,3 +124,4 @@ Result: whoever clones the repository runs the API with the Ollama and the model
 - [x] 8.2 A missing model gives an error that lists the installed ones, with tests.
 - [x] 8.3 Docker Compose with the API only, on the Ollama of the machine.
 - [x] 8.4 README and usage guide start from the user's own model.
+- [x] 8.5 No default model: it is chosen with `DQ_MODEL`, in `.env` or in the shell.

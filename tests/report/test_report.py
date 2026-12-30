@@ -199,6 +199,7 @@ def explain_setup(
 ) -> tuple[list[str], Path]:
     """A failing rule file, settings pointing at the repo prompts and a temp log."""
     monkeypatch.chdir(tmp_path)  # no .env here
+    monkeypatch.setenv("DQ_MODEL", "qwen4:35b-iq2s")
     monkeypatch.setenv("DQ_PROMPTS_DIR", str(Path(__file__).parents[2] / "prompts"))
     log_path = tmp_path / "calls.jsonl"
     monkeypatch.setenv("DQ_LLM_LOG_PATH", str(log_path))
