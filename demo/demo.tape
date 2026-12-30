@@ -1,5 +1,5 @@
 # Demo GIF of the README (D51, D52): render with `vhs demo/demo.tape` from the
-# repository root. Needs the API on 127.0.0.1:8000 (make api or make compose-up-gpu),
+# repository root. Needs the API on 127.0.0.1:8000 (make api or make compose-up),
 # Ollama with DQ_MODEL for the explanations, and `make data` and `make inject`.
 
 Output demo/demo.gif

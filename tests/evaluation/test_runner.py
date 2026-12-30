@@ -49,6 +49,9 @@ class FakeOllama:
         self.fail_chat = fail_chat
         self.calls: list[dict] = []
 
+    def list(self) -> ollama.ListResponse:
+        return ollama.ListResponse(models=[])
+
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append(kwargs)
         if not kwargs["messages"]:

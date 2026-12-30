@@ -115,3 +115,13 @@ Before this phase a semicolon file was read as a single column with no error, or
 - [x] 7.1 Choose how the separator is found (detected from the file, or given by the user) and record it in `docs/decisions.md`.
 - [x] 7.2 Read semicolon files, decimal commas included (`1,50`), from the API and the command line, with tests; comma files must be read exactly as before.
 - [x] 7.3 Check it on a real public dataset and update the usage guide.
+
+## Phase 8 - The API with the user's own Ollama
+Result: whoever clones the repository runs the API with the Ollama and the model they already have, with no large download.
+
+**Build**
+- [x] 8.1 Choose the supported servers, what happens when the model is missing and what stays in Docker, and record it in `docs/decisions.md`.
+- [x] 8.2 A missing model gives an error that lists the installed ones, with tests.
+- [x] 8.3 Docker Compose with the API only, on the Ollama of the machine.
+- [x] 8.4 README and usage guide start from the user's own model.
+- [x] 8.5 No default model: it is chosen with `DQ_MODEL`, in `.env` or in the shell.

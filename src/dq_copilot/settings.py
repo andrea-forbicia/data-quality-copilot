@@ -24,7 +24,9 @@ class Settings(BaseSettings):
         description="Base URL of the Ollama server.",
     )
     model: str = Field(
-        default="qwen4:35b-iq2s", min_length=1, description="Ollama model name."
+        default="",
+        description="Ollama model name. No default: it is empty until the user "
+        "chooses one, and only the calls to the LLM need it (D69).",
     )
     request_timeout_s: float = Field(
         default=300,

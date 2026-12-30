@@ -1,44 +1,7 @@
-# The API and Ollama on the CPU, on any machine with Docker (D43).
-# With an NVIDIA GPU add docker-compose.gpu.yml (`make compose-up-gpu`).
-# Compose reads DQ_MODEL, API_PORT and HOST_UID from the shell or from .env.
+# Only the API: it uses the Ollama installed on this machine (D66, D68).
+# Compose reads DQ_MODEL, DQ_OLLAMA_URL, API_PORT and HOST_UID from the shell or from .env.
 
 services:
-  ollama:
-    image: ollama/ollama:0.40.26
-    volumes:
-      - ollama_models:/root/.ollama
-    # No published port: the API reaches it on the Compose network, so it does
-    # not clash with an Ollama on the host (D44).
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    restart: unless-stopped
-
-  # One-shot: puts the model into the volume, then exits (D44). qwen4 is created
-  # from the files of `make qwen4-download` (D64), any other model is pulled.
-  ollama-model:
-    image: ollama/ollama:0.40.26
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        case "$$DQ_MODEL" in
-          qwen4:35b-iq2s) exec sh /scripts/qwen4.sh create ;;
-          *) exec ollama pull "$$DQ_MODEL" ;;
-        esac
-    environment:
-      OLLAMA_HOST: http://ollama:11434
-      DQ_MODEL: ${DQ_MODEL:-qwen4:35b-iq2s}
-      QWEN4_DIR: /models/qwen4
-    volumes:
-      - ./scripts:/scripts:ro
-      - ./models:/models:ro
-    depends_on:
-      ollama:
-        condition: service_healthy
-    restart: "no"
-
   api:
     build:
       context: .
@@ -46,22 +9,32 @@ services:
         # Set by the Makefile to the UID of who runs it (D57).
         UID: ${HOST_UID:-1000}
     image: data-quality-copilot-api:latest
+    # The network of the host: Ollama listens only on 127.0.0.1, which a container
+    # on its own network cannot reach (D68).
+    network_mode: host
+    # So the API must listen on 127.0.0.1 too, or the whole local network could use it.
+    command:
+      - uvicorn
+      - --factory
+      - dq_copilot.api.app:create_app
+      - --host
+      - 127.0.0.1
+      - --port
+      - "${API_PORT:-8000}"
+    healthcheck:
+      # The one of the Dockerfile, on the chosen port.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${API_PORT:-8000}/health', timeout=2)"
     env_file:
       - path: .env
         required: false
     environment:
-      # Overrides the localhost URL of .env: inside Compose Ollama is a service.
-      DQ_OLLAMA_URL: http://ollama:11434
-      # The same model that ollama-model provides, also when it is set in the shell.
-      DQ_MODEL: ${DQ_MODEL:-qwen4:35b-iq2s}
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+      # No value here: passed on when set in the shell, which wins over .env.
+      DQ_MODEL:
+      DQ_OLLAMA_URL:
     volumes:
       - ./logs:/app/logs
-    depends_on:
-      ollama-model:
-        condition: service_completed_successfully
     restart: unless-stopped
-
-volumes:
-  ollama_models:

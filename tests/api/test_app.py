@@ -52,6 +52,9 @@ class FakeOllama:
         self.error = error
         self.calls: list[dict] = []
 
+    def list(self) -> ollama.ListResponse:
+        return ollama.ListResponse(models=[])
+
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append(kwargs)
         if self.error is not None:
@@ -71,7 +74,10 @@ class FakeOllama:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
-        prompts_dir=PROMPTS, llm_log_path=tmp_path / "calls.jsonl", _env_file=None
+        model="qwen4:35b-iq2s",
+        prompts_dir=PROMPTS,
+        llm_log_path=tmp_path / "calls.jsonl",
+        _env_file=None,
     )
 
 
@@ -195,6 +201,21 @@ def test_check_with_explanations(settings: Settings) -> None:
     explanations = response.json()["explanations"]
     assert [e["rule_id"] for e in explanations] == [1, 2]
     assert len(fake.calls) == 1
+
+
+def test_without_a_model_only_the_llm_endpoints_fail(tmp_path: Path) -> None:
+    settings = Settings(
+        model="",  # not chosen yet (D69)
+        prompts_dir=PROMPTS,
+        llm_log_path=tmp_path / "calls.jsonl",
+        _env_file=None,
+    )
+    client = client_for(settings, FakeOllama(RULES))
+
+    assert client.post("/profile", files=dataset()).status_code == 200
+    response = client.post("/suggest-rules", files=dataset())
+    assert response.status_code == 502
+    assert "no model chosen" in response.json()["detail"]
 
 
 # Errors (step 5.2)

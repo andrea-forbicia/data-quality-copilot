@@ -61,6 +61,9 @@ class FakeOllama:
         self.answers = list(answers)
         self.calls: list[dict] = []
 
+    def list(self) -> ollama.ListResponse:
+        return ollama.ListResponse(models=[])
+
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append({**kwargs, "messages": list(kwargs["messages"])})
         answer = self.answers.pop(0)

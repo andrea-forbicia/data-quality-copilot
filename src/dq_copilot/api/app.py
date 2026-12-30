@@ -189,7 +189,7 @@ def llm_status(error: LlmError) -> int:
     """503 if Ollama cannot be reached, 504 if it does not answer in time, else 502.
 
     502 (bad gateway) covers an error answer of Ollama, such as a model that is
-    not pulled, and an answer cut at the token limit.
+    not installed, and an answer cut at the token limit.
     """
     cause = error.__cause__
     if isinstance(cause, httpx.TimeoutException):
