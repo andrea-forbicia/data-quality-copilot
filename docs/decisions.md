@@ -1137,3 +1137,21 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - One switch for all the models (`DQ_STRUCTURED_OUTPUT`): simpler to read, but the evaluation would need two runs and two folders.
 
 **Observed (one seed, not metrics):** `qwen4:35b-iq2s` gave valid answers at the first attempt in all 6 runs of the evaluation grid (three datasets, with and without tools) and in the explanations of Penguins and Online Retail.
+
+## D62 - `qwen4:35b-iq2s` is the default model (2026-12-30, step 6.4)
+
+**Context:** step 6.3 measured the four models on the same Ollama version, prompts, datasets and seeds ([metrics](metrics.md)). The default was `qwen3.5:9b`.
+
+**Decision:** `DQ_MODEL` defaults to `qwen4:35b-iq2s`. `qwen3.5:9b` is documented as the light alternative. Settings, Docker Compose, README, sample report and demo change in step 6.5.
+
+**Rationale:**
+- It finds more of the injected errors: recall 0.74 against 0.60 without tools, 0.90 against 0.60 with tools. With tools its worst seed is better than the best seed of any other model.
+- It is faster (7.0 s against 16.4 s per run without tools) and raises fewer false alarms than `qwen3.5:9b` (0.19 against 0.35 without tools, 0.22 against 0.24 with tools).
+
+**Price:**
+- The first start downloads 25 GB instead of 6.6 GB, and the model takes about 13 GB of VRAM plus memory for the weights that stay on the file (D60). It was tried only on a 16 GB GPU, never on the CPU or on a smaller one.
+- It needs JSON mode (D61), so the shape of its answers is checked only after they are written.
+
+**Rejected:**
+- Keeping `qwen3.5:9b`: a small download that runs on more machines, but the project would start with a model that finds fewer errors and is slower. One variable, `DQ_MODEL`, still selects it.
+- `gemma4:12b`: the fewest false alarms (0.12 and 0.08), but recall 0.56.
