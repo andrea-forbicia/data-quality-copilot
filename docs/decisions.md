@@ -1093,3 +1093,25 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - The README and other documents said that DuckDB files are supported. No code ever read them, so the claim is removed.
 - `make data` interrupted while extracting an archive did not extract it again; a download now also has a timeout.
 - In the Markdown report a column name with a line break split its title, and a regex `a\|b` was shown as `a|b`.
+
+## D60 - Ollama 0.40.26 and 24 GB of memory for WSL2 (2026-12-30, step 6.1)
+
+**Context:** phase 6 brings in `qwen4:35b-iq2s`, a 25 GB file on a machine with 16 GB of VRAM. The native Ollama was already at 0.40.26, while Docker Compose and the documents still said 0.40.19. WSL2 had 16 GB of the 32 GB of RAM.
+
+**Decision:**
+- Ollama 0.40.26 in `docker-compose.yml`, the same version as the native one.
+- 24 GB of memory for WSL2 (`memory` under `[wsl2]` in `.wslconfig`, on the Windows side).
+
+**Rationale:**
+- One version everywhere: the same model can behave differently in two versions of Ollama, so the evaluation and the container must use the same one.
+- The model does not fit in the VRAM as a whole. Ollama puts 12.6 GiB of weights on the GPU and maps the other 10.7 GiB from the file: Linux reads them from disk when they are needed and keeps them in the page cache, as long as there is free memory. More memory for WSL2 leaves room for that cache next to Docker and the datasets.
+- 8 GB stay with Windows.
+
+**Observed (one load, not metrics):** `ollama ps` reports 13 GB and "100% GPU" with a context of 8192 tokens. That column does not count the mapped weights, so it does not mean that the whole model is on the GPU. The model also answered with the previous 16 GB: the extra memory is headroom, not a requirement, and its effect on speed was not measured.
+
+**Checked by hand** on Penguins, one seed: `qwen3.5:9b`, `gemma4:12b` and `llama3.1:8b` gave valid rules at the first attempt, with and without tools (6 runs of 6). With `make compose-up-gpu` the container runs `qwen3.5:9b` on the GPU and `/suggest-rules` answers 200: 94 s for the first request, which loads the model, and 15 s for the second.
+
+**Known limit:** the numbers in `docs/metrics.md` and in the README were measured on 0.40.19 and keep that label until the evaluation of step 6.3.
+
+**Rejected:**
+- Staying on 0.40.19 in Docker: nothing to check, but the container would differ from the Ollama used for the evaluation.

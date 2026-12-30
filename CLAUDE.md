@@ -15,8 +15,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 Update this section at the end of every session.
 
 - **Current phase:** 6, environment update and move to qwen4
-- **Last completed step:** 5.8
-- **Next step:** 6.1. Phases 0-5 and a general code review (D53-D59) are done.
+- **Last completed step:** 6.1
+- **Next step:** 6.2.1. Phases 0-5 and a general code review (D53-D59) are done.
 - **Open notes:** none.
 
 ## How to work with me
@@ -49,7 +49,7 @@ The project is first of all a **learning** exercise: in an interview I must be a
 
 ## Development machine
 
-- **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM, NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
+- **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM (24 GB for WSL2, D60), NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
 - **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environment managed by uv.
 - **Models:** pick models that fit entirely in 16 GB of VRAM (roughly up to 12-14 billion quantized parameters) and that support tool calling in Ollama.
 - **Watch out for:** LF line endings (`.gitattributes`); project and data on the WSL2 filesystem, not under `C:\`.
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
+| LLM | Ollama 0.40.26 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |

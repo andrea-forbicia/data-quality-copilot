@@ -4,7 +4,7 @@
 
 services:
   ollama:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.26
     volumes:
       - ollama_models:/root/.ollama
     # No published port: the API reaches it on the Compose network, so it does
@@ -18,7 +18,7 @@ services:
 
   # One-shot: pulls the model into the volume, then exits (D44).
   ollama-pull:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.26
     entrypoint: ["ollama", "pull", "${DQ_MODEL:-qwen3.5:9b}"]
     environment:
       OLLAMA_HOST: http://ollama:11434
