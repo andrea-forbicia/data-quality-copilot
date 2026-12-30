@@ -220,7 +220,8 @@ def test_replay(path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
             assert call["format"] is None
             assert call["tools"] == recording.tools_sent
         else:
-            assert call["format"] == recording.schema_sent
+            json_mode = record.options.get("json_mode", False)
+            assert call["format"] == ("json" if json_mode else recording.schema_sent)
             assert call["tools"] is None
     # Same validation outcome, attempt by attempt.
     assert [comparable(r) for r in read_call_log(log.path)] == [

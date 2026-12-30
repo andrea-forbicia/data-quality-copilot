@@ -51,6 +51,12 @@ class Settings(BaseSettings):
         description="Let reasoning models think before answering. llama3.1 does "
         "not support it.",
     )
+    json_mode_models: list[str] = Field(
+        default=["qwen4:35b-iq2s"],
+        description="Models asked for plain JSON instead of the JSON schema of the "
+        "answer, because Ollama sorts the properties of their schema (D61). "
+        "Pydantic validates the answer of every model.",
+    )
     num_ctx: int = Field(
         default=8192,
         ge=1024,

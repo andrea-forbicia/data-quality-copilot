@@ -112,6 +112,32 @@ def test_chat_sends_schema_and_generation_settings() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [("qwen4:35b-iq2s", "json"), ("qwen3.5:9b", {"type": "object"})],
+)
+def test_json_mode_replaces_the_schema_only_for_the_listed_models(
+    model: str, expected: object
+) -> None:
+    fake = FakeOllama(answer('{"rules": []}'))
+    client = OllamaClient(Settings(model=model), client=fake)
+
+    client.chat([], schema={"type": "object"})
+
+    assert fake.calls[0]["format"] == expected
+    # The call log says which kind of output was asked for.
+    assert client.generation_options.get("json_mode", False) is (expected == "json")
+
+
+def test_json_mode_leaves_a_call_without_schema_free() -> None:
+    # The explore phase sends tools and no schema: a JSON answer is not wanted.
+    fake = FakeOllama(answer("I have seen enough"))
+
+    OllamaClient(Settings(model="qwen4:35b-iq2s"), client=fake).chat([], tools=[])
+
+    assert fake.calls[0]["format"] is None
+
+
 def test_truncated_answer_is_an_error() -> None:
     fake = FakeOllama(answer('{"rules": [{"rule": "uni', done_reason="length"))
 
@@ -152,6 +178,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert settings.request_timeout_s == 300
     assert (settings.temperature, settings.seed, settings.think) == (0.3, 1, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)
+    assert settings.json_mode_models == ["qwen4:35b-iq2s"]
     assert settings.max_attempts == 3
     assert settings.llm_log_path == Path("logs/llm_calls.jsonl")
     assert settings.prompts_dir == Path("prompts")
@@ -197,6 +224,15 @@ def test_invalid_settings_fail_at_start(
 
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_json_mode_models_are_a_json_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DQ_JSON_MODE_MODELS", '["a:1b", "b:2b"]')
+
+    assert Settings().json_mode_models == ["a:1b", "b:2b"]
 
 
 def test_env_example_lists_every_setting() -> None:

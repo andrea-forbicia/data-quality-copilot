@@ -98,8 +98,8 @@ Result: `qwen4:35b-iq2s` proposes valid rules in the project and is measured aga
   - [x] 6.1.1 WSL2 memory raised to 24 GB: document it, with the memory and disk space `qwen4:35b-iq2s` really uses.
   - [x] 6.1.2 Ollama from 0.40.19 to 0.40.26 in `docker-compose.yml` and in the documents; check that the current models still work, locally and in Docker.
 - [ ] 6.2 Make `qwen4:35b-iq2s` answer with valid rules. With this model Ollama sorts the properties of the JSON schema alphabetically, and the answer repeats `row_count` until the token limit:
-  - [ ] 6.2.1 Choose how to get structured output from it (JSON mode without a schema, or a schema with a dedicated prompt) and record it in `docs/decisions.md`.
-  - [ ] 6.2.2 Implement the choice for rule proposal, with and without tools, and for the explanations, with unit tests.
+  - [x] 6.2.1 Choose how to get structured output from it (JSON mode without a schema, or a schema with a dedicated prompt) and record it in `docs/decisions.md`.
+  - [x] 6.2.2 Implement the choice for rule proposal, with and without tools, and for the explanations, with unit tests.
   - [ ] 6.2.3 Record its real answers for the replay tests.
 - [ ] 6.3 Run the evaluation again with the four models, all on the new Ollama version, and update `docs/metrics.md`.
 - [ ] 6.4 Decide the default model from the results (recall, false alarms, latency, download size) and record it in `docs/decisions.md`.

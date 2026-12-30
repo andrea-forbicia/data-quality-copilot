@@ -1115,3 +1115,25 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Rejected:**
 - Staying on 0.40.19 in Docker: nothing to check, but the container would differ from the Ollama used for the evaluation.
+
+## D61 - JSON mode without a schema for the models whose schema Ollama reorders (2026-12-30, step 6.2)
+
+**Context:** with the `RuleSet` schema, `qwen4:35b-iq2s` repeated `row_count` rules until the token limit, with every seed tried, at temperature 0.3 and 1, and also with thinking on. Same symptom as in D22, so the order of the properties was the first suspect. A probe asked for an object with `zeta`, `mid` and `alpha`, in this order: `qwen3.5:9b` kept it, `qwen4:35b-iq2s` wrote `alpha`, `mid`, `zeta`. For this model Ollama 0.40.26 sorts the properties alphabetically, so `column` comes before `rule` again. The prompt shows `rule` first, and the only rule type that can start with it is `row_count`, which has no `column`. Declaring `rule` first in the models, the fix of D22, cannot help: the order is lost after the schema is sent.
+
+**Decision:**
+- The models listed in `DQ_JSON_MODE_MODELS` (default `["qwen4:35b-iq2s"]`) are called with `format="json"`: the grammar only guarantees well-formed JSON. The other models still get the schema.
+- The callers do not change: they always pass the schema, and `OllamaClient` decides what to send. The explore phase of the agent sends no schema, so it stays free text and tool calls.
+- The call log writes `json_mode: true` in the options of these calls, and nothing for the others, so the older logs and recordings are still correct.
+
+**Rationale:**
+- The guarantee moves, it does not disappear. The schema prevents a wrong shape while the model writes; Pydantic finds it afterwards, and the retry sends the errors back. The second check was already there for every answer, because the schema cannot express the meaning (D22).
+- Same prompt for every model, so the comparison of step 6.3 changes one thing only, and says it.
+- A list of models and not one switch: the evaluation runs several models in one go, and changing `DQ_MODEL` picks the right mode with nothing else to remember.
+
+**Known limit:** the shape now depends on the model following the prompt, so more retries are possible. The share of valid first answers in step 6.3 will measure it.
+
+**Rejected:**
+- The schema with a prompt that shows `column` first: it ends the loop and keeps the shape guaranteed, but it needs a prompt for one model, and `max` sorted before `min` means that a model that writes `min` first can no longer add `max`. In the trial the `range` rules had only the minimum, so values that are too high would be missed.
+- One switch for all the models (`DQ_STRUCTURED_OUTPUT`): simpler to read, but the evaluation would need two runs and two folders.
+
+**Observed (one seed, not metrics):** `qwen4:35b-iq2s` gave valid answers at the first attempt in all 6 runs of the evaluation grid (three datasets, with and without tools) and in the explanations of Penguins and Online Retail.
