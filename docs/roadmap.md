@@ -4,7 +4,7 @@ Read only the current phase (shown under "Current status" in `CLAUDE.md`).
 
 Legend: `[ ]` to do, `[x]` done. Each phase ends with a verifiable result and is closed when its "Build" checklist is complete. The rationale behind each choice is in `docs/decisions.md`.
 
-Priority: phases 0-4 make up the minimum presentable project; phase 5 completes it; phase 6 updates the environment and the model.
+Priority: phases 0-4 make up the minimum presentable project; phase 5 completes it; phase 6 updates the environment and the model; phase 7 reads semicolon CSV files.
 
 ## Phase 0 - Setup
 Result: a tidy repository with green CI and the initial decisions written down.
@@ -105,3 +105,13 @@ Result: `qwen4:35b-iq2s` proposes valid rules in the project and is measured aga
 - [x] 6.4 Decide the default model from the results (recall, false alarms, latency, download size) and record it in `docs/decisions.md`.
 - [x] 6.5 Apply the decision to the settings, `.env.example`, Docker Compose, README, sample report and demo GIF.
 - [ ] 6.6 Update the numbers in the CV if they change.
+
+## Phase 7 - CSV files with a semicolon
+Result: a CSV file exported by Excel with Italian settings gives the same rules and the same report as its comma version.
+
+Today a semicolon file is read as a single column with no error, or refused with an unclear message when its numbers have a decimal comma.
+
+**Build**
+- [ ] 7.1 Choose how the separator is found (detected from the file, or given by the user) and record it in `docs/decisions.md`.
+- [ ] 7.2 Read semicolon files, decimal commas included (`1,50`), from the API and the command line, with tests; comma files must be read exactly as before.
+- [ ] 7.3 Check it on a real public dataset and update the usage guide.

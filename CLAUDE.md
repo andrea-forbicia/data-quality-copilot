@@ -17,7 +17,7 @@ Update this section at the end of every session.
 - **Current phase:** 6, environment update and move to qwen4
 - **Last completed step:** 6.5
 - **Next step:** 6.6. Phases 0-5 and a general code review (D53-D59) are done.
-- **Open notes:** none.
+- **Open notes:** phase 7 (semicolon CSV files) is planned, on its own branch after the pull request of phase 6.
 
 ## How to work with me
 
