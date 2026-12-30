@@ -107,11 +107,11 @@ Result: `qwen4:35b-iq2s` proposes valid rules in the project and is measured aga
 - [ ] 6.6 Update the numbers in the CV if they change.
 
 ## Phase 7 - CSV files with a semicolon
-Result: a CSV file exported by Excel with Italian settings gives the same rules and the same report as its comma version.
+Result: a UTF-8 CSV file exported by Excel with Italian settings gives the same rules and the same report as its comma version.
 
-Today a semicolon file is read as a single column with no error, or refused with an unclear message when its numbers have a decimal comma.
+Before this phase a semicolon file was read as a single column with no error, or refused with an unclear message when its numbers had a decimal comma.
 
 **Build**
-- [ ] 7.1 Choose how the separator is found (detected from the file, or given by the user) and record it in `docs/decisions.md`.
-- [ ] 7.2 Read semicolon files, decimal commas included (`1,50`), from the API and the command line, with tests; comma files must be read exactly as before.
-- [ ] 7.3 Check it on a real public dataset and update the usage guide.
+- [x] 7.1 Choose how the separator is found (detected from the file, or given by the user) and record it in `docs/decisions.md`.
+- [x] 7.2 Read semicolon files, decimal commas included (`1,50`), from the API and the command line, with tests; comma files must be read exactly as before.
+- [x] 7.3 Check it on a real public dataset and update the usage guide.

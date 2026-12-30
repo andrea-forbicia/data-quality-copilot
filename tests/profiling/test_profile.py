@@ -5,10 +5,12 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from dq_copilot.logical_types import LogicalType
 from dq_copilot.profiling.profile import (
     ValueCount,
+    _separator,
     profile_column,
     profile_dataframe,
     read_dataset,
@@ -158,3 +160,66 @@ def test_null_markers_do_not_hide_dates_and_codes(tmp_path: Path) -> None:
     df = read_csv(tmp_path, "day,zip\n2024-01-05,00123\nNA,NA\n", null_values=["NA"])
 
     assert df.rows() == [(date(2024, 1, 5), "00123"), (None, None)]
+
+
+def test_a_semicolon_file_is_read_like_its_comma_version(tmp_path: Path) -> None:
+    comma = (
+        "id,name,price,day,zip\n1,Anna,1.5,2024-01-05,00123\n2,,20,2024-01-06,20100\n"
+    )
+    semicolon = comma.replace(",", ";").replace("1.5", "1,5")
+
+    assert_frame_equal(read_csv(tmp_path, semicolon), read_csv(tmp_path, comma))
+
+
+def test_a_semicolon_file_may_have_decimal_points(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, "a;b\n1.5;1,5\n2;-2\n")
+
+    assert df.to_dict(as_series=False) == {"a": [1.5, 2.0], "b": [1.5, -2.0]}
+
+
+@pytest.mark.parametrize(
+    "header",
+    ['"price; net",name', "a;b,c", "name", '"a;b"'],
+    ids=["quoted semicolon", "both", "one column", "one quoted column"],
+)
+def test_other_headers_mean_a_comma_file(tmp_path: Path, header: str) -> None:
+    path = tmp_path / "data.csv"
+    path.write_text(header + "\n", encoding="utf-8")
+
+    assert _separator(path) == ","
+
+
+def test_a_quoted_comma_does_not_hide_the_semicolons(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, '"price, net";name\n1,5;"Rossi; Anna"\n')
+
+    assert df.to_dict(as_series=False) == {
+        "price, net": [1.5],
+        "name": ["Rossi; Anna"],
+    }
+
+
+def test_the_byte_order_mark_of_excel_is_not_in_the_first_name(tmp_path: Path) -> None:
+    assert read_csv(tmp_path, "\ufeffid;price\n1;2,5\n").columns == ["id", "price"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [["1,5", "free"], ["1.234,50", "2,5"], ["0012,5", "1,5"], ["1,2,3", "4,5"]],
+    ids=["text", "thousands", "leading zero", "list"],
+)
+def test_other_values_with_commas_stay_text(tmp_path: Path, values: list[str]) -> None:
+    df = read_csv(tmp_path, "id;v\n" + "".join(f"1;{v}\n" for v in values))
+
+    assert df["v"].to_list() == values
+
+
+def test_decimal_commas_are_left_alone_in_a_comma_file(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, 'id,v\n1,"1,5"\n')
+
+    assert df["v"].to_list() == ["1,5"]
+
+
+def test_null_markers_in_a_semicolon_file(tmp_path: Path) -> None:
+    df = read_csv(tmp_path, "id;v\n1;1,5\n2;NA\n", null_values=["NA"])
+
+    assert df["v"].to_list() == [1.5, None]

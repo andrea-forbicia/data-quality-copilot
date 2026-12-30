@@ -5,6 +5,7 @@ it records the type, the share of nulls, the number of distinct values, the rang
 the most frequent values and a few examples.
 """
 
+import re
 from pathlib import Path
 
 import polars as pl
@@ -17,6 +18,9 @@ DEFAULT_EXAMPLES = 3
 
 # How a whole number with a leading zero is written: a code, not a quantity (D59).
 LEADING_ZERO = r"^[+-]?0[0-9]"
+# A number with a decimal comma (or a whole one, in the same column) (D65).
+DECIMAL_COMMA = r"^[+-]?[0-9]+(,[0-9]+)?$"
+QUOTED = re.compile(r'"[^"]*"')
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 TIME = r"[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?"
 ISO_DATE = f"^{DATE}$"
@@ -59,30 +63,75 @@ class DatasetProfile(BaseModel):
     columns: list[ColumnProfile]
 
 
+def _separator(path: Path) -> str:
+    """The separator of a CSV file, from its header line (D65).
+
+    A semicolon only if the header has semicolons and no comma, outside the
+    quotes; a comma in every other case.
+    """
+    with path.open(encoding="utf-8", errors="replace") as file:
+        header = QUOTED.sub("", file.readline())
+    return ";" if ";" in header and "," not in header else ","
+
+
 def _read_csv(path: Path, null_values: list[str] | None) -> pl.DataFrame:
     """Read a CSV file with the types a person would give its columns (D59).
 
     On top of the inference of Polars, a numeric column with a leading zero stays
     text (``00123`` is a code), and a text column where every value is an ISO date
-    or datetime becomes one.
+    or datetime becomes one. In a file separated by semicolons, a text column
+    where every value is a number with a decimal comma becomes numeric (D65).
     """
-    df = pl.read_csv(path, infer_schema_length=None, null_values=null_values)
+    separator = _separator(path)
+    df = pl.read_csv(
+        path,
+        separator=separator,
+        infer_schema_length=None,
+        null_values=null_values,
+    )
     numeric = [i for i, dtype in enumerate(df.dtypes) if dtype.is_numeric()]
     if numeric:
         # The zeros are gone from the numbers: read those columns again as text.
         text = pl.read_csv(
-            path, columns=numeric, infer_schema=False, null_values=null_values
+            path,
+            separator=separator,
+            columns=numeric,
+            infer_schema=False,
+            null_values=null_values,
         )
         df = df.with_columns(
             column.alias(df.columns[index])
             for index, column in zip(numeric, text.iter_columns(), strict=True)
             if column.str.contains(LEADING_ZERO).any()
         )
+    if separator == ";":
+        df = df.with_columns(
+            _parse_decimal_commas(column)
+            for column in df.iter_columns()
+            if column.dtype == pl.String
+        )
     return df.with_columns(
         _parse_iso_dates(column)
         for column in df.iter_columns()
         if column.dtype == pl.String
     )
+
+
+def _parse_decimal_commas(column: pl.Series) -> pl.Series:
+    """The column as numbers if every value is one with a decimal comma.
+
+    Column by column, and not with the ``decimal_comma`` option of Polars: that
+    one turns the numbers with a point of the same file into text. A code such as
+    ``0012`` keeps the column as text, as in D59.
+    """
+    values = column.drop_nulls()
+    if (
+        not values.str.contains(",", literal=True).any()
+        or not values.str.contains(DECIMAL_COMMA).all()
+        or values.str.contains(LEADING_ZERO).any()
+    ):
+        return column
+    return column.str.replace(",", ".", literal=True).cast(pl.Float64)
 
 
 def _parse_iso_dates(column: pl.Series) -> pl.Series:
@@ -112,7 +161,8 @@ def read_dataset(path: Path, null_values: list[str] | None = None) -> pl.DataFra
 
     CSV column types are inferred from every row, so a late value of another type
     makes the column wider (for example text) instead of failing or being lost.
-    Codes with leading zeros stay text and ISO dates are recognized (D59).
+    Codes with leading zeros stay text and ISO dates are recognized (D59). The
+    separator is a comma or a semicolon, found from the header (D65).
     ``null_values`` lists the CSV markers that mean "missing", such as ``"NA"``.
     There is no default list: ``"NA"`` is also a valid value (Namibia's country
     code), so it is treated as null only when the caller says so.
