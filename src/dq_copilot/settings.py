@@ -1,6 +1,6 @@
 """Runtime settings, read from environment variables or a git-ignored ``.env``.
 
-Every variable has the ``DQ_`` prefix, for example ``DQ_MODEL=gemma4:12b``. The
+Every variable has the ``DQ_`` prefix, for example ``DQ_NUM_CTX=16384``. The
 defaults below are listed in ``.env.example``. Values are validated when the
 settings are loaded, so a wrong value fails at start-up, not in the middle of a run.
 """

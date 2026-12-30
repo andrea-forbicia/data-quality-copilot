@@ -233,3 +233,7 @@ eval/data/
 # one as root, and the API could not write in it (D57).
 logs/*
 !logs/.gitkeep
+
+# Model files of qwen4, 25.5 GB (scripts/qwen4.sh)
+models/**/*.gguf
+models/**/*.part

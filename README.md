@@ -43,10 +43,14 @@ flowchart LR
 With Docker and an NVIDIA GPU ([NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), from a clone of the repository:
 
 ```bash
+make qwen4-download
+```
+
+```bash
 make compose-up-gpu
 ```
 
-The first start pulls `qwen4:35b-iq2s` (25 GB) into a Docker volume; it was measured on a GPU with 16 GB of memory. On a smaller machine `DQ_MODEL=qwen3.5:9b make compose-up-gpu` uses a lighter model (6.6 GB) that finds fewer errors. Then ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
+The first command downloads the model, `qwen4:35b-iq2s` (25.5 GB), from Hugging Face and verifies its checksums: Ollama cannot pull it, because it is split into two files. The second one creates it in a Docker volume and starts the API. The model was measured on a GPU with 16 GB of memory. Then ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
 
 ```bash
 curl -s -F file=@data.csv http://127.0.0.1:8000/suggest-rules | jq .rules > rules.json
@@ -58,7 +62,7 @@ Run them, on the same file or on a new batch, with an LLM explanation of every f
 curl -F file=@data.csv -F rules=@rules.json -F explain=true http://127.0.0.1:8000/check
 ```
 
-The interactive API documentation is at `http://127.0.0.1:8000/docs`; `make compose-down` stops everything. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower: use the lighter model there.
+The interactive API documentation is at `http://127.0.0.1:8000/docs`; `make compose-down` stops everything. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower.
 
 To run it without Docker, with [uv](https://docs.astral.sh/uv/) and Ollama installed:
 
@@ -67,7 +71,7 @@ make setup
 ```
 
 ```bash
-ollama pull qwen4:35b-iq2s
+make qwen4
 ```
 
 ```bash
@@ -133,7 +137,7 @@ Every number comes from a committed folder of `eval/results/` and can be recompu
 - **Tables up to about 60 columns:** the profile of every column goes into one prompt, and with the default context (`DQ_NUM_CTX=8192`) it is full at about that width. A wider table gets an explicit error, never a silently shortened prompt; a larger context needs more GPU memory.
 - **A fixed catalog of seven rule types:** no rules across columns or tables, no checks over time; duplicate rows are not caught, because `unique` checks one column.
 - **The explanations are written by an LLM** from a few example rows. They are a starting point to check, not a diagnosis.
-- **A large default model:** 25 GB to download, tried only on a 16 GB GPU. `DQ_MODEL` selects a lighter one.
+- **A large model:** 25.5 GB to download, tried only on a 16 GB GPU. `DQ_MODEL` accepts any model of the Ollama library with tool calling, such as `qwen3.5:9b` (6.6 GB), which found fewer errors in the evaluation.
 - **A local, single-user service:** synchronous requests of about 10 to 20 seconds, no authentication, one model per server and uploads up to 50 MB by default.
 
 ## Documentation

@@ -103,5 +103,5 @@ Result: `qwen4:35b-iq2s` proposes valid rules in the project and is measured aga
   - [x] 6.2.3 Record its real answers for the replay tests.
 - [x] 6.3 Run the evaluation again with the four models, all on the new Ollama version, and update `docs/metrics.md`.
 - [x] 6.4 Decide the default model from the results (recall, false alarms, latency, download size) and record it in `docs/decisions.md`.
-- [ ] 6.5 Apply the decision to the settings, `.env.example`, Docker Compose, README, sample report and demo GIF.
+- [x] 6.5 Apply the decision to the settings, `.env.example`, Docker Compose, README, sample report and demo GIF.
 - [ ] 6.6 Update the numbers in the CV if they change.

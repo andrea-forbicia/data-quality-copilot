@@ -16,12 +16,24 @@ services:
       retries: 12
     restart: unless-stopped
 
-  # One-shot: pulls the model into the volume, then exits (D44).
-  ollama-pull:
+  # One-shot: puts the model into the volume, then exits (D44). qwen4 is created
+  # from the files of `make qwen4-download` (D64), any other model is pulled.
+  ollama-model:
     image: ollama/ollama:0.40.26
-    entrypoint: ["ollama", "pull", "${DQ_MODEL:-qwen4:35b-iq2s}"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        case "$$DQ_MODEL" in
+          qwen4:35b-iq2s) exec sh /scripts/qwen4.sh create ;;
+          *) exec ollama pull "$$DQ_MODEL" ;;
+        esac
     environment:
       OLLAMA_HOST: http://ollama:11434
+      DQ_MODEL: ${DQ_MODEL:-qwen4:35b-iq2s}
+      QWEN4_DIR: /models/qwen4
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./models:/models:ro
     depends_on:
       ollama:
         condition: service_healthy
@@ -40,14 +52,14 @@ services:
     environment:
       # Overrides the localhost URL of .env: inside Compose Ollama is a service.
       DQ_OLLAMA_URL: http://ollama:11434
-      # The same model that ollama-pull pulls, also when it is set in the shell.
+      # The same model that ollama-model provides, also when it is set in the shell.
       DQ_MODEL: ${DQ_MODEL:-qwen4:35b-iq2s}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./logs:/app/logs
     depends_on:
-      ollama-pull:
+      ollama-model:
         condition: service_completed_successfully
     restart: unless-stopped
 

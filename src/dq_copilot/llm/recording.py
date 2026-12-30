@@ -47,7 +47,7 @@ from dq_copilot.settings import Settings
 logger = logging.getLogger(__name__)
 
 DEFAULT_OUT = Path("tests/fixtures/llm")
-DEFAULT_MODELS = ["qwen3.5:9b", "gemma4:12b", "llama3.1:8b", "qwen4:35b-iq2s"]
+DEFAULT_MODELS = ["qwen4:35b-iq2s"]
 
 Task = Literal["propose_rules", "propose_rules_agent", "explain_violations"]
 TASKS: list[Task] = ["propose_rules", "propose_rules_agent", "explain_violations"]

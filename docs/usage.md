@@ -78,7 +78,7 @@ It takes about a minute and a half, because it waits for the real LLM answers, a
 
 ## Evaluation
 
-`make eval` asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the four models pulled and `make inject`.
+`make eval` asks the model, or every model given with `--models`, for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the model (`make qwen4`) and `make inject`. The committed comparison of four models used `--models` with the names of the other three, pulled with `ollama pull`.
 
 `--models`, `--modes` and `--datasets` on `uv run python -m dq_copilot.evaluation.generate` run a part of the grid. `make score EVAL_OUT=<folder>` scores saved runs again without calling the LLM.
 
@@ -101,7 +101,11 @@ Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPL
 
 ## Docker
 
-The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker:
+The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker, `make` and `curl`:
+
+```bash
+make qwen4-download
+```
 
 ```bash
 make compose-up-gpu
@@ -111,6 +115,6 @@ make compose-up-gpu
 make compose-down
 ```
 
-`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (25 GB for `qwen4:35b-iq2s`, 6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
+`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), creates the model in the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start needs the files of `make qwen4-download` in `models/qwen4/`; the next ones find the model in the volume, which `make compose-down` keeps, so the files can then be deleted. With another `DQ_MODEL`, from the shell or `.env`, the model is pulled from the Ollama library instead. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
 
 The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run. The API container does publish port 8000, so stop it with `make compose-down` before running `make api`.

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup data inject lint test record eval score api coverage compose-up compose-up-gpu compose-down
+.PHONY: help setup qwen4 qwen4-download data inject lint test record eval score api coverage compose-up compose-up-gpu compose-down
 
 # A new folder for each evaluation; `make score EVAL_OUT=...` scores an old one.
 EVAL_OUT ?= eval/results/$(shell date -u +%Y%m%dT%H%M%SZ)
@@ -10,11 +10,17 @@ export HOST_UID ?= $(shell id -u)
 COMPOSE_GPU = docker compose -f docker-compose.yml -f docker-compose.gpu.yml
 
 help: ## Show the available targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
 setup: ## Create .venv, install dependencies and the git hooks
 	uv sync
 	uv run pre-commit install
+
+qwen4: qwen4-download ## Download qwen4:35b-iq2s (25.5 GB) and create it in the local Ollama
+	scripts/qwen4.sh create
+
+qwen4-download: ## Only download and verify the files of qwen4 (needed by compose-up)
+	scripts/qwen4.sh download
 
 data: ## Download the public datasets into data/raw and verify checksums
 	uv run python -m dq_copilot.datasets
@@ -45,7 +51,7 @@ score: ## Score saved evaluation runs again, no LLM call (EVAL_OUT=folder)
 api: ## Run the API locally on API_HOST:API_PORT (default 127.0.0.1:8000), docs at /docs
 	uv run uvicorn --factory dq_copilot.api.app:create_app --host $(API_HOST) --port $(API_PORT)
 
-compose-up: ## Build and start the API and Ollama in Docker, on the CPU (first run pulls DQ_MODEL)
+compose-up: ## Build and start the API and Ollama in Docker, on the CPU (needs make qwen4-download)
 	docker compose up --build --detach --wait
 
 compose-up-gpu: ## Same as compose-up, with Ollama on the NVIDIA GPU

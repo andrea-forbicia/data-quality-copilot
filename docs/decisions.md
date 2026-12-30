@@ -1142,7 +1142,7 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 
 **Context:** step 6.3 measured the four models on the same Ollama version, prompts, datasets and seeds ([metrics](metrics.md)). The default was `qwen3.5:9b`.
 
-**Decision:** `DQ_MODEL` defaults to `qwen4:35b-iq2s`. `qwen3.5:9b` is documented as the light alternative. Settings, Docker Compose, README, sample report and demo change in step 6.5.
+**Decision:** `DQ_MODEL` defaults to `qwen4:35b-iq2s`. `qwen3.5:9b` is documented as the light alternative. *(Changed by D64: `qwen4:35b-iq2s` is the only model of the project.)* Settings, Docker Compose, README, sample report and demo change in step 6.5.
 
 **Rationale:**
 - It finds more of the injected errors: recall 0.74 against 0.60 without tools, 0.90 against 0.60 with tools. With tools its worst seed is better than the best seed of any other model.
@@ -1172,3 +1172,31 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 **Rejected:**
 - Keeping `profile`: faster and simpler, but the API would miss by default errors that the model can find.
 - A default that depends on the model: the best mode for each one, but the same request would behave differently after a change of `DQ_MODEL`, which is hard to explain and to test.
+
+## D64 - qwen4 is the only model, installed from Hugging Face by a script (2026-12-30, step 6.5)
+
+**Context:** the Docker test of step 6.5 failed: `qwen4:35b-iq2s` is not in the Ollama registry. The local model had been built by hand with `ollama create` from two GGUF files that Unsloth publishes on Hugging Face (`unsloth/Qwen4-35B-A3B-GGUF`, `UD-IQ2_S`). Ollama can pull from Hugging Face, but not a model split into several files: the registry answers with an error that says so. On a clean machine the default of D62 could not start. In the meantime the other three models are being removed from the development machine.
+
+**Decision:**
+- `qwen4:35b-iq2s` is the default for everyone and the only model that `make eval` and `make record` use without `--models`.
+- `scripts/qwen4.sh download` gets the two files from a fixed commit of the repository, resumes an interrupted download and accepts a file only if its SHA-256 matches `models/qwen4/SHA256SUMS`. `scripts/qwen4.sh create` builds the model from `models/qwen4/Modelfile`. `make qwen4` does both.
+- In Docker Compose the one-shot service of D44 is now `ollama-model`: it creates qwen4 from the files mounted from the host, or pulls any other `DQ_MODEL`. If the files are missing it stops and says which command to run.
+- The API container receives `DQ_MODEL` from Compose. Before, a value set in the shell reached the service that pulls the model but not the API.
+
+**Rationale:**
+- The checksums are those of the files behind the local model, so whoever clones the repository gets the model that was measured in step 6.3.
+- A fixed commit and a checksum, as for the datasets (D6): the publisher can update the repository without changing what the project uses.
+- The download is a separate command and not a step of `compose-up`: 25.5 GB should not start by surprise.
+- Plain `sh` with `curl`: it also runs in the Ollama image, with no Python.
+
+**Price:**
+- Two commands instead of one for the first start, and disk space twice, the files and the copy inside Ollama, until the files are deleted.
+- Someone with a small GPU has to choose another model by hand.
+
+**What stays of the other models:** the committed evaluations and the recordings of the replay tests, which need no model. After a change to a prompt their recordings cannot be made again without pulling the models: they will have to be deleted then.
+
+**Rejected:**
+- `qwen3.5:9b` as the default and qwen4 as an option: a start with one command and 6.6 GB, but the project would run by default a model that finds fewer errors and that is no longer used here.
+- Merging the two files into one and publishing it: a plain `ollama pull` would work, but it means hosting and maintaining a copy of someone else's model.
+
+**Checked by hand:** the script resumed a real download and refused to create the model without the files. In the Compose stack the created model has the same ID as the measured one (`faf5da78ee18`), runs on the GPU, and `/suggest-rules` with tools and `/check` with explanations answer 200 on Penguins: 89 s for the first request, which loads the model, 9 s for the second. The full download was not run from start to end: at the 5.8 MB/s of the test it takes a little over an hour.
