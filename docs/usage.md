@@ -86,7 +86,7 @@ The results are committed with their call logs; the measured numbers are in [`me
 
 ## API
 
-`make api` starts the HTTP API on `http://127.0.0.1:8000` (`API_HOST` and `API_PORT` change it); the generated documentation is at `/docs`. Every request uploads its own dataset (CSV or Parquet), and the server keeps nothing between requests:
+`make api` starts the HTTP API on `http://127.0.0.1:8000` (`API_HOST` and `API_PORT` change it); the generated documentation is at `/docs`. Every request uploads its own dataset (CSV or Parquet), and the server keeps nothing between requests. A CSV file must be UTF-8 and may be separated by commas or by semicolons, with decimal commas (`1,50`), as Excel writes it with Italian settings; the command line reads the same files (D65):
 
 ```bash
 curl http://127.0.0.1:8000/health

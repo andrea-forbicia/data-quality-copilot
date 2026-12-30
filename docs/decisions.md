@@ -1200,3 +1200,25 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - Merging the two files into one and publishing it: a plain `ollama pull` would work, but it means hosting and maintaining a copy of someone else's model.
 
 **Checked by hand:** the script resumed a real download and refused to create the model without the files. In the Compose stack the created model has the same ID as the measured one (`faf5da78ee18`), runs on the GPU, and `/suggest-rules` with tools and `/check` with explanations answer 200 on Penguins: 89 s for the first request, which loads the model, 9 s for the second. The full download was not run from start to end: at the 5.8 MB/s of the test it takes a little over an hour.
+
+## D65 - Semicolon CSV files recognized from the header, decimal commas converted by column (2026-12-30, phase 7)
+
+**Context:** where the comma is the decimal separator, as in Italy, Excel separates the columns of a CSV with a semicolon. Such a file was read as a single column with no error, or refused with an unclear message when it had decimal commas (`1,50`).
+
+**Decision:** two rules in `read_dataset`, so they hold for the API, the command line and the evaluation.
+- **Separator:** a semicolon if the header line, outside the quotes, has semicolons and no comma. A comma in every other case.
+- **Decimals:** in a semicolon file, a text column where every value is a number, at least one with a decimal comma, becomes numeric.
+
+**Rationale:**
+- The user does not have to know the format, and forgetting a parameter would bring back the silent error.
+- The rule on the header is one sentence and does not depend on the data. A file with commas in its header is read exactly as before.
+- Decimals by column, and not with the `decimal_comma` option of Polars: with it, every decimal column of Wine Quality (UCI: semicolons, but points in the numbers) became text.
+- One value that is not a number keeps the column as text, as for the dates of D59.
+
+**Checked:** four comma files give the same data as before the change. On Air Quality (UCI, 9,471 rows, semicolons and decimal commas) `qwen4:35b-iq2s` proposed 31 valid rules through the API; they find the 114 empty rows at the end of the file and the `-200` that the dataset uses for a missing measurement.
+
+**Known limits:** a header with both semicolons and commas outside the quotes is read as a comma file. Numbers with a thousands separator (`1.234,50`) and dates such as `30/12/2026` stay text. The file must be UTF-8, "CSV UTF-8" in Excel: another encoding is refused with an error.
+
+**Rejected:**
+- An explicit parameter (`separator=;`): no guess and any separator, but whoever forgets it still gets one column and no error.
+- `csv.Sniffer` of the standard library: it guesses from the content, so its answer is hard to predict and to explain.
