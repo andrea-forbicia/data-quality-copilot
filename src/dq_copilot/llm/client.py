@@ -105,10 +105,11 @@ class OllamaClient:
         try:
             response = self._client.chat(model=self.model, **kwargs)
         except ollama.ResponseError as error:
-            # For example 404 when the model has not been pulled.
-            raise LlmError(
-                f"{self.model}: {error}", latency_s=time.perf_counter() - start
-            ) from error
+            latency = time.perf_counter() - start
+            # 404 means that Ollama does not have the model.
+            missing = error.status_code == 404
+            reason = self._missing_model() if missing else str(error)
+            raise LlmError(f"{self.model}: {reason}", latency_s=latency) from error
         except (ConnectionError, httpx.HTTPError) as error:
             # Ollama not running, wrong URL, or no answer within the timeout.
             raise LlmError(
@@ -116,6 +117,24 @@ class OllamaClient:
                 latency_s=time.perf_counter() - start,
             ) from error
         return response, time.perf_counter() - start
+
+    def _missing_model(self) -> str:
+        """Say that the model is not installed, and which ones are (D67)."""
+        try:
+            models = self._client.list().models
+        except (ollama.ResponseError, ConnectionError, httpx.HTTPError):
+            # The list only helps the reader: without it the error is still clear.
+            return "model not found in Ollama; set DQ_MODEL to an installed model"
+        names = sorted(model.model for model in models if model.model)
+        if not names:
+            return (
+                "model not found in Ollama, which has no models: install one with "
+                "`ollama pull` and set DQ_MODEL to its name"
+            )
+        return (
+            "model not found in Ollama; set DQ_MODEL to one of the installed "
+            f"models: {', '.join(names)}"
+        )
 
     def load(self) -> float:
         """Load the model into memory without generating; return the seconds taken.

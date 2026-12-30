@@ -21,9 +21,21 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 class FakeOllama:
     """Stands in for ``ollama.Client``: records the request, returns or raises."""
 
-    def __init__(self, result: ollama.ChatResponse | Exception) -> None:
+    def __init__(
+        self,
+        result: ollama.ChatResponse | Exception,
+        installed: list[str] | Exception | None = None,
+    ) -> None:
         self.result = result
+        self.installed = installed or []
         self.calls: list[dict] = []
+
+    def list(self) -> ollama.ListResponse:
+        if isinstance(self.installed, Exception):
+            raise self.installed
+        return ollama.ListResponse(
+            models=[ollama.ListResponse.Model(model=name) for name in self.installed]
+        )
 
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append(kwargs)
@@ -171,6 +183,37 @@ def test_failures_become_llm_error(error: Exception) -> None:
 
     assert caught.value.response is None
     assert caught.value.latency_s is not None
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    [
+        (["llama3.1:8b", "gemma4:12b"], "installed models: gemma4:12b, llama3.1:8b"),
+        ([], "has no models: install one with `ollama pull`"),
+        (ConnectionError("gone"), "set DQ_MODEL to an installed model"),
+    ],
+)
+def test_a_missing_model_lists_the_installed_ones(
+    installed: list[str] | Exception, expected: str
+) -> None:
+    error = ollama.ResponseError("model 'nope' not found", status_code=404)
+    client = OllamaClient(Settings(model="nope"), client=FakeOllama(error, installed))
+
+    with pytest.raises(LlmError) as caught:
+        client.chat([])
+
+    assert str(caught.value).startswith("nope: model not found in Ollama")
+    assert expected in str(caught.value)
+
+
+def test_other_ollama_errors_keep_their_message() -> None:
+    error = ollama.ResponseError("nope does not support tools", status_code=400)
+    client = OllamaClient(Settings(), client=FakeOllama(error, ["llama3.1:8b"]))
+
+    with pytest.raises(LlmError, match="does not support tools") as caught:
+        client.chat([])
+
+    assert "installed" not in str(caught.value)
 
 
 def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

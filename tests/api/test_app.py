@@ -52,6 +52,9 @@ class FakeOllama:
         self.error = error
         self.calls: list[dict] = []
 
+    def list(self) -> ollama.ListResponse:
+        return ollama.ListResponse(models=[])
+
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         self.calls.append(kwargs)
         if self.error is not None:

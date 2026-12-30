@@ -61,6 +61,9 @@ class FakeOllama:
         self.answers = list(answers)
         self.calls: list[dict] = []
 
+    def list(self) -> ollama.ListResponse:
+        return ollama.ListResponse(models=[])
+
     def chat(self, **kwargs: object) -> ollama.ChatResponse:
         # Copy the messages: the caller builds a new list for every attempt.
         self.calls.append({**kwargs, "messages": list(kwargs["messages"])})
@@ -298,7 +301,7 @@ def test_a_failed_call_is_logged_before_the_error() -> None:
     assert failed.attempt == 2
     assert failed.outcome == CallOutcome.ERROR
     assert failed.response is None
-    assert "model 'nope' not found" in failed.errors[0]
+    assert "model not found in Ollama" in failed.errors[0]
     assert failed.run_id == first.run_id
 
 
