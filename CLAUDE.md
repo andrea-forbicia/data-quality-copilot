@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** none, phases 0-5 and 7 are complete; phase 6 lacks only step 6.6
+- **Current phase:** none, the roadmap is complete (phases 0-7)
 - **Last completed step:** 7.3
-- **Next step:** 6.6 (numbers in the CV, a file outside this repository).
+- **Next step:** none planned.
 - **Open notes:** none.
 
 ## How to work with me
