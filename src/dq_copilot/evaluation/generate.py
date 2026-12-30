@@ -56,7 +56,7 @@ from dq_copilot.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODELS = ["qwen3.5:9b", "gemma4:12b", "llama3.1:8b"]
+DEFAULT_MODELS = ["qwen3.5:9b", "gemma4:12b", "llama3.1:8b", "qwen4:35b-iq2s"]
 DEFAULT_REPEATS = 5
 MANIFEST_FILE = "manifest.json"
 RUNS_FILE = "runs.jsonl"
