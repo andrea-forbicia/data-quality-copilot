@@ -162,6 +162,16 @@ def test_recordings_cover_the_tool_path() -> None:
     assert ToolStatus.OK in statuses
 
 
+def test_recordings_cover_json_mode_in_every_task() -> None:
+    tasks = {
+        recording.task
+        for recording in map(load_recording, RECORDINGS)
+        if recording.records[-1].options.get("json_mode")
+    }
+
+    assert tasks == set(TASKS)
+
+
 @pytest.mark.parametrize("path", RECORDINGS, ids=[p.stem for p in RECORDINGS])
 def test_replay(path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)  # no .env, and the replay log stays here
