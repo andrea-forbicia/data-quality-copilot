@@ -40,17 +40,19 @@ flowchart LR
 
 ## Quick start
 
-With Docker and an NVIDIA GPU ([NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), from a clone of the repository:
+You need [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) with a model of your choice. From a clone of the repository:
 
 ```bash
-make qwen4-download
+make setup
 ```
+
+Start the API with the name of a model you already have (`ollama list` shows them); to keep the choice, write it in a `.env` file instead (see [`.env.example`](.env.example)):
 
 ```bash
-make compose-up-gpu
+DQ_MODEL=llama3.1:8b make api
 ```
 
-The first command downloads the model, `qwen4:35b-iq2s` (25.5 GB), from Hugging Face and verifies its checksums: Ollama cannot pull it, because it is split into two files. The second one creates it in a Docker volume and starts the API. The model was measured on a GPU with 16 GB of memory. Then ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
+From another terminal, ask for rules on any CSV or Parquet file and keep the `rules` object of the answer (here with [jq](https://jqlang.org)):
 
 ```bash
 curl -s -F file=@data.csv http://127.0.0.1:8000/suggest-rules | jq .rules > rules.json
@@ -62,21 +64,11 @@ Run them, on the same file or on a new batch, with an LLM explanation of every f
 curl -F file=@data.csv -F rules=@rules.json -F explain=true http://127.0.0.1:8000/check
 ```
 
-The interactive API documentation is at `http://127.0.0.1:8000/docs`; `make compose-down` stops everything. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower.
+The interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
-To run it without Docker, with [uv](https://docs.astral.sh/uv/) and Ollama installed:
+**Which model:** any model in Ollama can be used, but the quality of the rules depends on it: the [evaluation](#evaluation-results) measured four. Without `DQ_MODEL` the API uses the best of them, `qwen4:35b-iq2s`, which was run on a GPU with 16 GB of memory; `make qwen4` installs it (25.5 GB to download). The default mode needs a model with tool calling; add `-F mode=profile` to `/suggest-rules` for the others.
 
-```bash
-make setup
-```
-
-```bash
-make qwen4
-```
-
-```bash
-make api
-```
+**With Docker:** `make compose-up` runs the API in a container, still with the Ollama of your machine ([details](docs/usage.md#docker)).
 
 [`docs/usage.md`](docs/usage.md) covers everything else: the public datasets, the command line, the evaluation, the configuration and the API errors.
 
@@ -137,7 +129,7 @@ Every number comes from a committed folder of `eval/results/` and can be recompu
 - **Tables up to about 60 columns:** the profile of every column goes into one prompt, and with the default context (`DQ_NUM_CTX=8192`) it is full at about that width. A wider table gets an explicit error, never a silently shortened prompt; a larger context needs more GPU memory.
 - **A fixed catalog of seven rule types:** no rules across columns or tables, no checks over time; duplicate rows are not caught, because `unique` checks one column.
 - **The explanations are written by an LLM** from a few example rows. They are a starting point to check, not a diagnosis.
-- **A large model:** 25.5 GB to download, tried only on a 16 GB GPU. `DQ_MODEL` accepts any model of the Ollama library with tool calling, such as `qwen3.5:9b` (6.6 GB), which found fewer errors in the evaluation.
+- **The best results need a large model:** `qwen4:35b-iq2s` is 25.5 GB to download and was tried only on a 16 GB GPU. A smaller one such as `qwen3.5:9b` (6.6 GB) found fewer errors in the evaluation, and a model outside the evaluation may do better or worse.
 - **A local, single-user service:** synchronous requests of about 10 to 20 seconds, no authentication, one model per server and uploads up to 50 MB by default.
 
 ## Documentation

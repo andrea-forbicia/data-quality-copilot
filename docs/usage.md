@@ -2,7 +2,7 @@
 
 The full reference for running the project: development commands, configuration, datasets, command line, evaluation, API and Docker. The [README](../README.md) has the overview and the quick start.
 
-Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2); [Ollama](https://ollama.com) for everything that calls the LLM, or Docker for the [containerized setup](#docker).
+Requirements: [uv](https://docs.astral.sh/uv/) and GNU Make (Linux or WSL2); [Ollama](https://ollama.com) with a model for everything that calls the LLM. Docker is optional, to run the [API in a container](#docker).
 
 ## Development
 
@@ -22,6 +22,8 @@ The unit tests never call the LLM: they replay real answers recorded in `tests/f
 ## Configuration
 
 The LLM settings (Ollama URL, model, temperature, seed, timeouts, retries, prompt versions) are read from `DQ_` environment variables or from a `.env` file: copy [`.env.example`](../.env.example) to `.env` to change them. Every variable is documented there, with its default.
+
+`DQ_MODEL` accepts any model of `ollama list` (D66). The default, `qwen4:35b-iq2s`, is not in the Ollama library: `make qwen4` downloads it from Hugging Face (25.5 GB), verifies its checksums and creates it in Ollama; the files in `models/qwen4/` can then be deleted. If the model is not installed, the error lists the installed ones (D67).
 
 ## Data
 
@@ -97,24 +99,20 @@ curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@example
 
 `/suggest-rules` lets the model explore the data with tools by default, which with `qwen4:35b-iq2s` found the most errors in the evaluation; `-F mode=profile` uses the compact profile only, faster and with fewer tokens, and is the better choice with the other models (see [`metrics.md`](metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 10 seconds for `/suggest-rules` on Penguins with `qwen4:35b-iq2s`, plus the load of the model at the first call.
 
-Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default) or a Parquet file with more than `DQ_MAX_CELLS` cells (rows times columns, 50 million by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
+Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default) or a Parquet file with more than `DQ_MAX_CELLS` cells (rows times columns, 50 million by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not installed (the message lists the installed ones). If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
 
 ## Docker
 
-The API and Ollama also run in Docker Compose, with nothing installed on the host but Docker, `make` and `curl`:
+The API also runs in a container. The model does not: the container uses the Ollama of the machine (D66, D68).
 
 ```bash
-make qwen4-download
-```
-
-```bash
-make compose-up-gpu
+make compose-up
 ```
 
 ```bash
 make compose-down
 ```
 
-`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), creates the model in the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start needs the files of `make qwen4-download` in `models/qwen4/`; the next ones find the model in the volume, which `make compose-down` keeps, so the files can then be deleted. With another `DQ_MODEL`, from the shell or `.env`, the model is pulled from the Ollama library instead. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
+`make compose-up` builds the image and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. The settings come from `.env`, and `DQ_MODEL` and `DQ_OLLAMA_URL` also from the shell. The LLM calls are appended to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
 
-The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run. The API container does publish port 8000, so stop it with `make compose-down` before running `make api`.
+The container shares the network of the host, so it reaches an Ollama that listens only on `127.0.0.1`, as it does by default, and the API too listens only on `127.0.0.1`. This was checked with Docker Engine on WSL2. Docker Desktop needs host networking enabled in its settings, and was not tried. The container and `make api` use the same port: stop one before starting the other.

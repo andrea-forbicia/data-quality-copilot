@@ -14,8 +14,8 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** none, the roadmap is complete (phases 0-7)
-- **Last completed step:** 7.3
+- **Current phase:** none, the roadmap is complete (phases 0-8)
+- **Last completed step:** 8.4
 - **Next step:** none planned.
 - **Open notes:** none.
 
@@ -63,12 +63,12 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (JSON mode, installed by `make qwen4`), the only model in use since D64; `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` only in the committed evaluations; temperature 0.3, fixed seed | decided |
+| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (JSON mode, installed by `make qwen4`), the default and the only model used in development since D64; users choose theirs with `DQ_MODEL` (D66); `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` only in the committed evaluations; temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
 | API | FastAPI 0.165.2, uvicorn 0.55.0, python-multipart 0.0.34 | decided |
-| Container | Docker, Docker Compose | decided |
+| Container | Docker, Docker Compose: the API only, with the Ollama of the host (D68) | decided |
 | Tests | pytest 9.2.0; httpx2 2.18.1 for FastAPI's TestClient; pytest-cov 7.1.0 (branch coverage) | decided |
 | Code quality | ruff 0.17.6 (lint), black 26.10.1 (format), pre-commit 4.7.0 | decided |
 | CI | GitHub Actions | decided |
@@ -104,7 +104,7 @@ Add a new type only after discussing it with me.
 `Makefile` targets (run `make` alone to list them):
 
 - `make setup`: `uv sync` and install the pre-commit hooks
-- `make qwen4`: download `qwen4:35b-iq2s` from Hugging Face into `models/qwen4/` (25.5 GB, resumable, SHA-256 verified) and create it in the local Ollama; `make qwen4-download` only downloads it, for Docker
+- `make qwen4`: download `qwen4:35b-iq2s` from Hugging Face into `models/qwen4/` (25.5 GB, resumable, SHA-256 verified) and create it in the local Ollama; optional, any installed model works with `DQ_MODEL`
 - `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files and the headerless Adult CSV to Parquet
 - `make inject`: write the datasets with injected errors and the list of every error into `eval/data/` (needs `make data`); update `eval/injected.json`
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads
@@ -117,7 +117,7 @@ Add a new type only after discussing it with me.
 - `make eval`: ask the model (or those of `--models`) for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call; writes `scores.jsonl` and the tables of `summary.md` in the folder
 - `make api`: run the API locally on `API_HOST`:`API_PORT` (default 127.0.0.1:8000), docs at `/docs`; endpoints `/health`, `/profile`, `/suggest-rules`, `/check`
-- `make compose-up-gpu` / `make compose-up`: build and start the API and Ollama in Docker Compose, Ollama on the NVIDIA GPU or on the CPU; the first run needs `make qwen4-download` and creates the model in the `ollama_models` volume. `make compose-down` stops them and keeps the volume
+- `make compose-up`: build and start the API in Docker, on the network of the host, with the Ollama of the machine (D68). `make compose-down` stops it
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
 
 ## Repository layout

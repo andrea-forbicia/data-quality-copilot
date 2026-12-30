@@ -1222,3 +1222,61 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 **Rejected:**
 - An explicit parameter (`separator=;`): no guess and any separator, but whoever forgets it still gets one column and no error.
 - `csv.Sniffer` of the standard library: it guesses from the content, so its answer is hard to predict and to explain.
+
+## D66 - The API uses the Ollama and the model of whoever runs it (2026-12-30)
+
+**Context:** the quick start asks for a 25.5 GB download and starts a second Ollama in Docker, even for someone who already has Ollama and a model. The weights are neither in the repository nor in the API image, but the start is too heavy for a small project.
+
+**Decision:**
+- Ollama and qwen4 leave Docker Compose. The project uses the Ollama installed on the machine, with the model chosen in `DQ_MODEL`. This replaces D43, D44 and the Docker part of D64.
+- Ollama stays the only LLM server supported.
+
+**Rationale:**
+- Whoever has Ollama starts with a model already on disk, and there are no longer two Ollama servers sharing the same VRAM.
+- The client, the recordings and the committed evaluations stay valid: they all come from the native API of Ollama.
+- `num_ctx`, `think` and the JSON format are set on every request. With other servers these options change from one to the next.
+
+**Price:**
+- Ollama must be installed by hand: Docker alone is no longer enough.
+- Any model can be configured, but the quality is measured only for the four models of the evaluation. The `tools` mode needs a model with tool calling.
+
+**Rejected:**
+- Any server with an OpenAI-compatible API (LM Studio, llama.cpp, vLLM): more choice for the user, but the client would have to be rewritten, and the recordings and the evaluation made again.
+
+## D67 - A missing model is an error that lists the installed ones (2026-12-30)
+
+**Context:** with D66 everyone uses their own models, but the default stays `qwen4:35b-iq2s`. Whoever does not have it gets a 502 from `/suggest-rules` that does not say what to do.
+
+**Decision:** when Ollama does not have the model of `DQ_MODEL`, the error names it, lists the installed models and says to set `DQ_MODEL`. The API starts anyway: the error comes only from a request that needs the LLM.
+
+**Rationale:**
+- The model changes the quality of the rules, so it is chosen explicitly and it is always clear which one answered.
+- `/profile` and `/check` without explanations do not use the LLM, so they must work without a model.
+
+**Price:** whoever does not have qwen4 has to set a variable, once.
+
+**Rejected:**
+- Picking an installed model with tool calling automatically: it works with no configuration, but with several models the rule would be arbitrary, and installing a new one could change the results without notice.
+
+## D68 - The API container stays, on the network of the host (2026-12-30)
+
+**Context:** without Ollama (D66), Compose has only the API left. Ollama listens on `127.0.0.1:11434`, the loopback address of the machine. A container with its own network has its own loopback, so it does not reach it: tried on WSL2 with `host.docker.internal`, connection refused.
+
+**Decision:**
+- One Compose file with one service, the API, on the network of the host (`network_mode: host`). `docker-compose.gpu.yml` and `make qwen4-download` are removed.
+- In Compose the API listens on `127.0.0.1` instead of the `0.0.0.0` of the Dockerfile.
+- `make api` is the main way to start; Docker is optional.
+
+**Rationale:**
+- The container holds the application; the model is an external dependency, reached at a configurable URL.
+- With the network of the host nobody has to change the configuration of Ollama.
+- On that network `0.0.0.0` would open the API, which has no authentication, to the local network. With a published port it was Docker that limited it to `127.0.0.1`.
+- The image build and its test in the CI (D46, D47) stay as they are.
+
+**Price:** the container is less isolated, because it sees every port of the machine. On Docker Desktop host networking has to be enabled, and it was not tried.
+
+**Rejected:**
+- Removing Docker: a simpler repository and one way to start, but the project would lose the containerized API, one of the skills it wants to show.
+- A normal container network with Ollama on `0.0.0.0`: better isolation, but everyone would have to reconfigure Ollama and expose it beyond the loopback.
+
+**Checked by hand** on WSL2 with Penguins: the container listens only on `127.0.0.1`; `/suggest-rules` answers 200 with `qwen4:35b-iq2s` and tools, and with `llama3.1:8b` in both modes. With a model that is not installed it answers 502 and lists the installed ones, while `/profile` answers 200.

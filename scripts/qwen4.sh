@@ -4,8 +4,7 @@
 #   scripts/qwen4.sh download   download the two files (25.5 GB) and verify them
 #   scripts/qwen4.sh create     create the model in Ollama from those files
 #
-# `create` does nothing if Ollama already has the model. It runs on the host and
-# in the ollama-model service of Docker Compose, so it is plain sh.
+# `create` does nothing if Ollama already has the model. `make qwen4` runs both.
 set -eu
 
 MODEL=qwen4:35b-iq2s
@@ -13,7 +12,7 @@ MODEL=qwen4:35b-iq2s
 REVISION=e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda
 URL=https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/$REVISION/UD-IQ2_S
 
-cd "${QWEN4_DIR:-$(dirname "$0")/../models/qwen4}"
+cd "$(dirname "$0")/../models/qwen4"
 
 # verified CHECKSUM FILE
 verified() {
@@ -49,7 +48,7 @@ create() {
     fi
     while read -r _ name; do
         if [ ! -f "$name" ]; then
-            echo "$MODEL is not in Ollama and models/qwen4/$name is missing: run 'make qwen4-download' first." >&2
+            echo "$MODEL is not in Ollama and models/qwen4/$name is missing: run 'make qwen4'." >&2
             exit 1
         fi
     done < SHA256SUMS
