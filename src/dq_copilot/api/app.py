@@ -252,11 +252,11 @@ def create_app(
         mode: Annotated[
             ApiMode,
             Form(
-                description="profile: the compact profile only (the default: as "
-                "good and cheaper in the evaluation); tools: the model explores "
-                "the data with tools first."
+                description="tools: the model explores the data with tools first "
+                "(the default: it finds more errors in the evaluation, D63); "
+                "profile: the compact profile only, faster."
             ),
-        ] = "profile",
+        ] = "tools",
     ) -> Suggestion:
         """Ask the LLM (``DQ_MODEL``) for rules on an uploaded dataset."""
         df = read_upload(file, null_values, settings.max_cells)

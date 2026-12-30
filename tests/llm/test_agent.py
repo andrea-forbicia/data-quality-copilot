@@ -98,7 +98,7 @@ def run(
 ) -> tuple[AgentProposal, FakeOllama]:
     # The fake reports 2000 prompt tokens and 40 output tokens for every call.
     fake = FakeOllama(*answers)
-    client = OllamaClient(Settings(), client=fake)
+    client = OllamaClient(Settings(model="qwen3.5:9b"), client=fake)
     prompt = load_prompt(PROMPTS_DIR, "propose_rules_agent", "v1")
     limits = ExploreLimits(
         max_steps=max_steps,

@@ -51,7 +51,7 @@ The project is first of all a **learning** exercise: in an interview I must be a
 
 - **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM (24 GB for WSL2, D60), NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
 - **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environment managed by uv.
-- **Models:** pick models that fit entirely in 16 GB of VRAM (roughly up to 12-14 billion quantized parameters) and that support tool calling in Ollama.
+- **Models:** pick models that Ollama runs on 16 GB of VRAM and that support tool calling. `qwen4:35b-iq2s` is 25 GB on disk: about 13 GB go to the GPU, the rest is mapped from the file (D60).
 - **Watch out for:** LF line endings (`.gitattributes`); project and data on the WSL2 filesystem, not under `C:\`.
 
 ## Stack
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.26 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
+| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (default, JSON mode), `qwen3.5:9b` (light alternative), `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |

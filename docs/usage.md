@@ -58,7 +58,7 @@ Add `--explain` to have the local LLM (model from `DQ_MODEL`) explain every fail
 uv run python -m dq_copilot.report "data/raw/online_retail/Online Retail.parquet" examples/rules/online_retail.json --explain
 ```
 
-The sample report of the README, [`examples/reports/penguins_llm.md`](../examples/reports/penguins_llm.md), runs the rules that `qwen3.5:9b` proposed on the source Penguins dataset, [`examples/rules/penguins_llm.json`](../examples/rules/penguins_llm.json), on the copy with injected errors (D49). After `make data` and `make inject`:
+The sample report of the README, [`examples/reports/penguins_llm.md`](../examples/reports/penguins_llm.md), runs the rules that `qwen4:35b-iq2s` proposed with tools on the source Penguins dataset, [`examples/rules/penguins_llm.json`](../examples/rules/penguins_llm.json), on the copy with injected errors (D49). After `make data` and `make inject`:
 
 ```bash
 uv run python -m dq_copilot.report eval/data/penguins/penguins.parquet examples/rules/penguins_llm.json --explain --out examples/reports/penguins_llm.md
@@ -78,7 +78,7 @@ It takes about a minute and a half, because it waits for the real LLM answers, a
 
 ## Evaluation
 
-`make eval` asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the three models pulled and `make inject`.
+`make eval` asks every model for rules on every dataset with injected errors, with and without tool calling, five times with a different sampling seed each time (`--repeats`, starting from `DQ_SEED`), and saves the rules and call logs into a new `eval/results/<timestamp>/`. It then scores them (recall of the injected errors, false alarms on the source data, valid answers at the first attempt, tokens and latency) into `scores.jsonl` in the same folder, with their mean and spread over the repetitions in `summary.md`. It needs Ollama with the four models pulled and `make inject`.
 
 `--models`, `--modes` and `--datasets` on `uv run python -m dq_copilot.evaluation.generate` run a part of the grid. `make score EVAL_OUT=<folder>` scores saved runs again without calling the LLM.
 
@@ -95,7 +95,7 @@ curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA http://127.0.0.1:
 curl -F file=@data/raw/penguins/penguins.csv -F null_values=NA -F rules=@examples/rules/penguins.json http://127.0.0.1:8000/check
 ```
 
-`/suggest-rules` uses the compact profile by default; `-F mode=tools` lets the model explore the data with tools first, which in the evaluation found about as many errors for several times the tokens (see [`metrics.md`](metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 15 seconds for `/suggest-rules` on Penguins with `qwen3.5:9b`.
+`/suggest-rules` lets the model explore the data with tools by default, which with `qwen4:35b-iq2s` found the most errors in the evaluation; `-F mode=profile` uses the compact profile only, faster and with fewer tokens, and is the better choice with the other models (see [`metrics.md`](metrics.md)). `/check` takes `-F explain=true` to add the LLM's explanation of every failed rule. The LLM calls wait for the answer: about 10 seconds for `/suggest-rules` on Penguins with `qwen4:35b-iq2s`, plus the load of the model at the first call.
 
 Errors come back as `{"detail": ...}`: 413 for a request larger than `DQ_MAX_UPLOAD_MB` (50 MB by default) or a Parquet file with more than `DQ_MAX_CELLS` cells (rows times columns, 50 million by default), 415 for a file that is not CSV or Parquet, 422 for a file or rule file that cannot be read (with the location of each rule error), 503 if Ollama cannot be reached, 504 if it does not answer in time and 502 for an error answer, such as a model that is not pulled. If the explanations of `/check` fail, the report still comes back, with `explanations: []` and the reason in `explanation_error`.
 
@@ -111,6 +111,6 @@ make compose-up-gpu
 make compose-down
 ```
 
-`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
+`make compose-up-gpu` builds the API image, starts Ollama on the NVIDIA GPU (it needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), pulls `DQ_MODEL` into the `ollama_models` volume and waits until the API answers on `http://127.0.0.1:8000` (`API_PORT` changes it); the `curl` commands above work unchanged. Without an NVIDIA GPU, `make compose-up` runs Ollama on the CPU, much slower. The first start downloads the model (25 GB for `qwen4:35b-iq2s`, 6.6 GB for `qwen3.5:9b`); the next ones find it in the volume, which `make compose-down` keeps. The API reads the `DQ_` settings from `.env`, except the Ollama URL, and appends its LLM calls to `logs/llm_calls.jsonl` on the host. `make` builds the image with your user ID, so that it can write there; if you run `docker compose` directly and `id -u` is not 1000, set `HOST_UID`.
 
 The Ollama container publishes no port, so it does not clash with an Ollama installed on the host; the two share the GPU memory, though, so stop the host one (`sudo systemctl stop ollama`) while the containers run. The API container does publish port 8000, so stop it with `make compose-down` before running `make api`.

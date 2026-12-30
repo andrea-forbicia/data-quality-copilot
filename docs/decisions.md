@@ -1155,3 +1155,20 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 **Rejected:**
 - Keeping `qwen3.5:9b`: a small download that runs on more machines, but the project would start with a model that finds fewer errors and is slower. One variable, `DQ_MODEL`, still selects it.
 - `gemma4:12b`: the fewest false alarms (0.12 and 0.08), but recall 0.56.
+
+## D63 - Tools are the default mode of `/suggest-rules` (2026-12-30, step 6.5)
+
+**Context:** D39 made `profile` the default because tools did not raise the recall and cost more. That was measured with `qwen3.5:9b`. With `qwen4:35b-iq2s`, the default model since D62, the evaluation of step 6.3 says the opposite.
+
+**Decision:** `/suggest-rules` uses `mode=tools` unless the request asks for `mode=profile`. The sample report of the README (D49) is generated again with this default.
+
+**Rationale:**
+- Recall 0.90 against 0.74, with ranges of the seeds that do not overlap. The gain comes almost all from Online Retail (0.30 → 0.73); Penguins is equal and Adult almost.
+- The price is 5 seconds per run and 3.1 times the tokens, which cost only time on a local model. False alarms go from 0.19 to 0.22.
+- The rule is the same as in D39, the default follows the measurements: the model changed, and the answer with it.
+
+**Known limit:** with the other models tools do not raise the mean recall in the evaluation, so whoever changes `DQ_MODEL` should also send `mode=profile`. The usage guide says so.
+
+**Rejected:**
+- Keeping `profile`: faster and simpler, but the API would miss by default errors that the model can find.
+- A default that depends on the model: the best mode for each one, but the same request would behave differently after a change of `DQ_MODEL`, which is hard to explain and to test.

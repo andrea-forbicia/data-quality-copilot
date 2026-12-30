@@ -95,7 +95,12 @@ def test_chat_sends_tools_and_returns_tool_calls() -> None:
 def test_chat_sends_schema_and_generation_settings() -> None:
     fake = FakeOllama(answer('{"rules": []}'))
     settings = Settings(
-        temperature=0.5, seed=7, think=True, num_ctx=4096, num_predict=100
+        model="qwen3.5:9b",  # a model that gets the schema
+        temperature=0.5,
+        seed=7,
+        think=True,
+        num_ctx=4096,
+        num_predict=100,
     )
     schema = {"type": "object", "properties": {"rules": {"type": "array"}}}
 
@@ -161,7 +166,7 @@ def test_truncated_answer_is_an_error() -> None:
 def test_failures_become_llm_error(error: Exception) -> None:
     client = OllamaClient(Settings(), client=FakeOllama(error))
 
-    with pytest.raises(LlmError, match="qwen3.5:9b") as caught:
+    with pytest.raises(LlmError, match="qwen4:35b-iq2s") as caught:
         client.chat([{"role": "user", "content": "hi"}])
 
     assert caught.value.response is None
@@ -174,7 +179,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     settings = Settings()
 
     assert str(settings.ollama_url) == "http://localhost:11434/"
-    assert settings.model == "qwen3.5:9b"
+    assert settings.model == "qwen4:35b-iq2s"
     assert settings.request_timeout_s == 300
     assert (settings.temperature, settings.seed, settings.think) == (0.3, 1, False)
     assert (settings.num_ctx, settings.num_predict) == (8192, 4096)

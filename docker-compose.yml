@@ -19,7 +19,7 @@ services:
   # One-shot: pulls the model into the volume, then exits (D44).
   ollama-pull:
     image: ollama/ollama:0.40.26
-    entrypoint: ["ollama", "pull", "${DQ_MODEL:-qwen3.5:9b}"]
+    entrypoint: ["ollama", "pull", "${DQ_MODEL:-qwen4:35b-iq2s}"]
     environment:
       OLLAMA_HOST: http://ollama:11434
     depends_on:

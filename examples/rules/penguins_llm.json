@@ -1,6 +1,16 @@
 {
   "rules": [
     {
+      "rule": "row_count",
+      "min": 100,
+      "max": null
+    },
+    {
+      "rule": "not_null",
+      "column": "species",
+      "max_null_pct": 0.0
+    },
+    {
       "rule": "allowed_values",
       "column": "species",
       "values": [
@@ -8,6 +18,11 @@
         "Gentoo",
         "Chinstrap"
       ]
+    },
+    {
+      "rule": "not_null",
+      "column": "island",
+      "max_null_pct": 0.0
     },
     {
       "rule": "allowed_values",
@@ -19,28 +34,53 @@
       ]
     },
     {
+      "rule": "not_null",
+      "column": "bill_length_mm",
+      "max_null_pct": 0.0
+    },
+    {
       "rule": "range",
       "column": "bill_length_mm",
-      "min": 32.1,
-      "max": 59.6
+      "min": 32.0,
+      "max": 60.0
+    },
+    {
+      "rule": "not_null",
+      "column": "bill_depth_mm",
+      "max_null_pct": 0.0
     },
     {
       "rule": "range",
       "column": "bill_depth_mm",
-      "min": 13.1,
-      "max": 21.5
+      "min": 13.0,
+      "max": 22.0
+    },
+    {
+      "rule": "not_null",
+      "column": "flipper_length_mm",
+      "max_null_pct": 0.0
     },
     {
       "rule": "range",
       "column": "flipper_length_mm",
-      "min": 172,
-      "max": 231
+      "min": 170,
+      "max": 235
+    },
+    {
+      "rule": "not_null",
+      "column": "body_mass_g",
+      "max_null_pct": 0.0
     },
     {
       "rule": "range",
       "column": "body_mass_g",
-      "min": 2700,
-      "max": 6300
+      "min": 2500,
+      "max": 6500
+    },
+    {
+      "rule": "not_null",
+      "column": "sex",
+      "max_null_pct": 5.0
     },
     {
       "rule": "allowed_values",
@@ -49,6 +89,11 @@
         "male",
         "female"
       ]
+    },
+    {
+      "rule": "not_null",
+      "column": "year",
+      "max_null_pct": 0.0
     },
     {
       "rule": "range",

@@ -92,7 +92,7 @@ def make_report() -> Report:
 
 def explain(report: Report, *answers: str, max_attempts: int = 3) -> tuple:
     fake = FakeOllama(*answers)
-    client = OllamaClient(Settings(), client=fake)
+    client = OllamaClient(Settings(model="qwen3.5:9b"), client=fake)
     prompt = load_prompt(PROMPTS_DIR, "explain_violations", "v1")
     result = explain_violations(client, prompt, report, max_attempts, CallLog(LOG_PATH))
     return result, fake

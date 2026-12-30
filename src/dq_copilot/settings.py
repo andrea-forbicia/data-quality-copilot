@@ -24,7 +24,7 @@ class Settings(BaseSettings):
         description="Base URL of the Ollama server.",
     )
     model: str = Field(
-        default="qwen3.5:9b", min_length=1, description="Ollama model name."
+        default="qwen4:35b-iq2s", min_length=1, description="Ollama model name."
     )
     request_timeout_s: float = Field(
         default=300,
