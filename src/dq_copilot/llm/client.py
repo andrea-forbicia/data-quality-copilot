@@ -3,7 +3,8 @@
 It reads the model, URL, timeout and generation options from ``Settings``,
 measures the latency and returns the fields the rest of the project needs (text,
 token counts, latency) in one small model. A JSON schema passed as ``schema``
-becomes Ollama structured output: the answer is constrained to that shape. Tool
+becomes Ollama structured output: the answer is constrained to that shape. For
+the models in ``json_mode_models`` it is constrained only to be JSON (D61). Tool
 definitions passed as ``tools`` let the model ask for tool calls, returned in
 ``LlmResponse.tool_calls``; running them is the caller's job. Every
 failure of the call, a truncated answer included, becomes an ``LlmError``, so
@@ -13,7 +14,7 @@ the callers handle one exception type.
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import ollama
@@ -78,6 +79,7 @@ class OllamaClient:
     def __init__(self, settings: Settings, client: ollama.Client | None = None) -> None:
         self.model = settings.model
         self.think = settings.think
+        self.json_mode = settings.model in settings.json_mode_models
         self.options = {
             "temperature": settings.temperature,
             "seed": settings.seed,
@@ -89,6 +91,9 @@ class OllamaClient:
             **self.options,
             "think": self.think,
         }
+        # Only when on: a record without it used the schema, as every older one.
+        if self.json_mode:
+            self.generation_options["json_mode"] = True
         # The client can be replaced in tests, so unit tests never call the LLM.
         self._client = client or ollama.Client(
             host=str(settings.ollama_url), timeout=settings.request_timeout_s
@@ -131,13 +136,17 @@ class OllamaClient:
     ) -> LlmResponse:
         """Send the conversation and return the model's answer.
 
-        With ``schema``, Ollama only lets the model write JSON of that shape. The
-        shape is not the meaning: the caller still validates the answer. With
+        With ``schema``, Ollama only lets the model write JSON of that shape, or
+        any JSON for a model in JSON mode: there only the prompt describes the
+        shape. The caller always validates the answer. With
         ``tools``, the model may answer with tool calls instead of text.
         """
+        answer_format: dict[str, Any] | Literal["json"] | None = None
+        if schema is not None:
+            answer_format = "json" if self.json_mode else dict(schema)
         response, latency = self._request(
             messages=list(messages),
-            format=dict(schema) if schema is not None else None,
+            format=answer_format,
             tools=[dict(tool) for tool in tools] if tools is not None else None,
             think=self.think,
             options=self.options,

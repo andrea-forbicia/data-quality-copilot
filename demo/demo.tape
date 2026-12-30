@@ -25,7 +25,7 @@ Enter
 Sleep 500ms
 Show
 
-Type "# 1. Ask the LLM for rules on the clean Penguins dataset (API, qwen3.5:9b)"
+Type "# 1. Ask the LLM for rules on the clean Penguins dataset (API, qwen4:35b-iq2s)"
 Enter
 Type "curl -s -F file=@data/raw/penguins/penguins.csv -F null_values=NA localhost:8000/suggest-rules | jq .rules > rules.json"
 Enter

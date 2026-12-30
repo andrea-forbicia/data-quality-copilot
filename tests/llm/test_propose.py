@@ -79,7 +79,7 @@ class FakeOllama:
 
 def propose(*answers: str | Exception, max_attempts: int = 3) -> tuple:
     fake = FakeOllama(*answers)
-    client = OllamaClient(Settings(), client=fake)
+    client = OllamaClient(Settings(model="qwen3.5:9b"), client=fake)
     prompt = load_prompt(PROMPTS_DIR, "propose_rules", "v1")
     proposal: Proposal = propose_rules(
         client, prompt, PROFILE, max_attempts, CallLog(LOG_PATH)

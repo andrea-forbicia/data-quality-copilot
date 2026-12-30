@@ -1093,3 +1093,110 @@ The script hides the recording while the LLM answers (`Hide`, `Wait`, `Show`): t
 - The README and other documents said that DuckDB files are supported. No code ever read them, so the claim is removed.
 - `make data` interrupted while extracting an archive did not extract it again; a download now also has a timeout.
 - In the Markdown report a column name with a line break split its title, and a regex `a\|b` was shown as `a|b`.
+
+## D60 - Ollama 0.40.26 and 24 GB of memory for WSL2 (2026-12-30, step 6.1)
+
+**Context:** phase 6 brings in `qwen4:35b-iq2s`, a 25 GB file on a machine with 16 GB of VRAM. The native Ollama was already at 0.40.26, while Docker Compose and the documents still said 0.40.19. WSL2 had 16 GB of the 32 GB of RAM.
+
+**Decision:**
+- Ollama 0.40.26 in `docker-compose.yml`, the same version as the native one.
+- 24 GB of memory for WSL2 (`memory` under `[wsl2]` in `.wslconfig`, on the Windows side).
+
+**Rationale:**
+- One version everywhere: the same model can behave differently in two versions of Ollama, so the evaluation and the container must use the same one.
+- The model does not fit in the VRAM as a whole. Ollama puts 12.6 GiB of weights on the GPU and maps the other 10.7 GiB from the file: Linux reads them from disk when they are needed and keeps them in the page cache, as long as there is free memory. More memory for WSL2 leaves room for that cache next to Docker and the datasets.
+- 8 GB stay with Windows.
+
+**Observed (one load, not metrics):** `ollama ps` reports 13 GB and "100% GPU" with a context of 8192 tokens. That column does not count the mapped weights, so it does not mean that the whole model is on the GPU. The model also answered with the previous 16 GB: the extra memory is headroom, not a requirement, and its effect on speed was not measured.
+
+**Checked by hand** on Penguins, one seed: `qwen3.5:9b`, `gemma4:12b` and `llama3.1:8b` gave valid rules at the first attempt, with and without tools (6 runs of 6). With `make compose-up-gpu` the container runs `qwen3.5:9b` on the GPU and `/suggest-rules` answers 200: 94 s for the first request, which loads the model, and 15 s for the second.
+
+**Known limit:** the numbers in `docs/metrics.md` and in the README were measured on 0.40.19 and keep that label until the evaluation of step 6.3.
+
+**Rejected:**
+- Staying on 0.40.19 in Docker: nothing to check, but the container would differ from the Ollama used for the evaluation.
+
+## D61 - JSON mode without a schema for the models whose schema Ollama reorders (2026-12-30, step 6.2)
+
+**Context:** with the `RuleSet` schema, `qwen4:35b-iq2s` repeated `row_count` rules until the token limit, with every seed tried, at temperature 0.3 and 1, and also with thinking on. Same symptom as in D22, so the order of the properties was the first suspect. A probe asked for an object with `zeta`, `mid` and `alpha`, in this order: `qwen3.5:9b` kept it, `qwen4:35b-iq2s` wrote `alpha`, `mid`, `zeta`. For this model Ollama 0.40.26 sorts the properties alphabetically, so `column` comes before `rule` again. The prompt shows `rule` first, and the only rule type that can start with it is `row_count`, which has no `column`. Declaring `rule` first in the models, the fix of D22, cannot help: the order is lost after the schema is sent.
+
+**Decision:**
+- The models listed in `DQ_JSON_MODE_MODELS` (default `["qwen4:35b-iq2s"]`) are called with `format="json"`: the grammar only guarantees well-formed JSON. The other models still get the schema.
+- The callers do not change: they always pass the schema, and `OllamaClient` decides what to send. The explore phase of the agent sends no schema, so it stays free text and tool calls.
+- The call log writes `json_mode: true` in the options of these calls, and nothing for the others, so the older logs and recordings are still correct.
+
+**Rationale:**
+- The guarantee moves, it does not disappear. The schema prevents a wrong shape while the model writes; Pydantic finds it afterwards, and the retry sends the errors back. The second check was already there for every answer, because the schema cannot express the meaning (D22).
+- Same prompt for every model, so the comparison of step 6.3 changes one thing only, and says it.
+- A list of models and not one switch: the evaluation runs several models in one go, and changing `DQ_MODEL` picks the right mode with nothing else to remember.
+
+**Known limit:** the shape now depends on the model following the prompt, so more retries are possible. The share of valid first answers in step 6.3 will measure it.
+
+**Rejected:**
+- The schema with a prompt that shows `column` first: it ends the loop and keeps the shape guaranteed, but it needs a prompt for one model, and `max` sorted before `min` means that a model that writes `min` first can no longer add `max`. In the trial the `range` rules had only the minimum, so values that are too high would be missed.
+- One switch for all the models (`DQ_STRUCTURED_OUTPUT`): simpler to read, but the evaluation would need two runs and two folders.
+
+**Observed (one seed, not metrics):** `qwen4:35b-iq2s` gave valid answers at the first attempt in all 6 runs of the evaluation grid (three datasets, with and without tools) and in the explanations of Penguins and Online Retail.
+
+## D62 - `qwen4:35b-iq2s` is the default model (2026-12-30, step 6.4)
+
+**Context:** step 6.3 measured the four models on the same Ollama version, prompts, datasets and seeds ([metrics](metrics.md)). The default was `qwen3.5:9b`.
+
+**Decision:** `DQ_MODEL` defaults to `qwen4:35b-iq2s`. `qwen3.5:9b` is documented as the light alternative. *(Changed by D64: `qwen4:35b-iq2s` is the only model of the project.)* Settings, Docker Compose, README, sample report and demo change in step 6.5.
+
+**Rationale:**
+- It finds more of the injected errors: recall 0.74 against 0.60 without tools, 0.90 against 0.60 with tools. With tools its worst seed is better than the best seed of any other model.
+- It is faster (7.0 s against 16.4 s per run without tools) and raises fewer false alarms than `qwen3.5:9b` (0.19 against 0.35 without tools, 0.22 against 0.24 with tools).
+
+**Price:**
+- The first start downloads 25 GB instead of 6.6 GB, and the model takes about 13 GB of VRAM plus memory for the weights that stay on the file (D60). It was tried only on a 16 GB GPU, never on the CPU or on a smaller one.
+- It needs JSON mode (D61), so the shape of its answers is checked only after they are written.
+
+**Rejected:**
+- Keeping `qwen3.5:9b`: a small download that runs on more machines, but the project would start with a model that finds fewer errors and is slower. One variable, `DQ_MODEL`, still selects it.
+- `gemma4:12b`: the fewest false alarms (0.12 and 0.08), but recall 0.56.
+
+## D63 - Tools are the default mode of `/suggest-rules` (2026-12-30, step 6.5)
+
+**Context:** D39 made `profile` the default because tools did not raise the recall and cost more. That was measured with `qwen3.5:9b`. With `qwen4:35b-iq2s`, the default model since D62, the evaluation of step 6.3 says the opposite.
+
+**Decision:** `/suggest-rules` uses `mode=tools` unless the request asks for `mode=profile`. The sample report of the README (D49) is generated again with this default.
+
+**Rationale:**
+- Recall 0.90 against 0.74, with ranges of the seeds that do not overlap. The gain comes almost all from Online Retail (0.30 → 0.73); Penguins is equal and Adult almost.
+- The price is 5 seconds per run and 3.1 times the tokens, which cost only time on a local model. False alarms go from 0.19 to 0.22.
+- The rule is the same as in D39, the default follows the measurements: the model changed, and the answer with it.
+
+**Known limit:** with the other models tools do not raise the mean recall in the evaluation, so whoever changes `DQ_MODEL` should also send `mode=profile`. The usage guide says so.
+
+**Rejected:**
+- Keeping `profile`: faster and simpler, but the API would miss by default errors that the model can find.
+- A default that depends on the model: the best mode for each one, but the same request would behave differently after a change of `DQ_MODEL`, which is hard to explain and to test.
+
+## D64 - qwen4 is the only model, installed from Hugging Face by a script (2026-12-30, step 6.5)
+
+**Context:** the Docker test of step 6.5 failed: `qwen4:35b-iq2s` is not in the Ollama registry. The local model had been built by hand with `ollama create` from two GGUF files that Unsloth publishes on Hugging Face (`unsloth/Qwen4-35B-A3B-GGUF`, `UD-IQ2_S`). Ollama can pull from Hugging Face, but not a model split into several files: the registry answers with an error that says so. On a clean machine the default of D62 could not start. In the meantime the other three models are being removed from the development machine.
+
+**Decision:**
+- `qwen4:35b-iq2s` is the default for everyone and the only model that `make eval` and `make record` use without `--models`.
+- `scripts/qwen4.sh download` gets the two files from a fixed commit of the repository, resumes an interrupted download and accepts a file only if its SHA-256 matches `models/qwen4/SHA256SUMS`. `scripts/qwen4.sh create` builds the model from `models/qwen4/Modelfile`. `make qwen4` does both.
+- In Docker Compose the one-shot service of D44 is now `ollama-model`: it creates qwen4 from the files mounted from the host, or pulls any other `DQ_MODEL`. If the files are missing it stops and says which command to run.
+- The API container receives `DQ_MODEL` from Compose. Before, a value set in the shell reached the service that pulls the model but not the API.
+
+**Rationale:**
+- The checksums are those of the files behind the local model, so whoever clones the repository gets the model that was measured in step 6.3.
+- A fixed commit and a checksum, as for the datasets (D6): the publisher can update the repository without changing what the project uses.
+- The download is a separate command and not a step of `compose-up`: 25.5 GB should not start by surprise.
+- Plain `sh` with `curl`: it also runs in the Ollama image, with no Python.
+
+**Price:**
+- Two commands instead of one for the first start, and disk space twice, the files and the copy inside Ollama, until the files are deleted.
+- Someone with a small GPU has to choose another model by hand.
+
+**What stays of the other models:** the committed evaluations and the recordings of the replay tests, which need no model. After a change to a prompt their recordings cannot be made again without pulling the models: they will have to be deleted then.
+
+**Rejected:**
+- `qwen3.5:9b` as the default and qwen4 as an option: a start with one command and 6.6 GB, but the project would run by default a model that finds fewer errors and that is no longer used here.
+- Merging the two files into one and publishing it: a plain `ollama pull` would work, but it means hosting and maintaining a copy of someone else's model.
+
+**Checked by hand:** the script resumed a real download and refused to create the model without the files. In the Compose stack the created model has the same ID as the measured one (`faf5da78ee18`), runs on the GPU, and `/suggest-rules` with tools and `/check` with explanations answer 200 on Penguins: 89 s for the first request, which loads the model, 9 s for the second. The full download was not run from start to end: at the 5.8 MB/s of the test it takes a little over an hour.

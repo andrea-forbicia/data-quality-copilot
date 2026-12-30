@@ -6,9 +6,9 @@ Real measured numbers only. Every evaluation number below comes from a folder in
 
 **Setup**
 - **Datasets** with injected errors (`make inject`, D33): Penguins (349 rows), Adult (32,887 rows), Online Retail (547,328 rows). In each one, 1% of the rows (at least 5) get one error per injection: nulls, out-of-range values, wrong formats, unexpected categories and duplicate rows. Duplicate rows are counted apart and kept out of the recall: no rule of the catalog can catch them.
-- **Models** (D4): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b`, on Ollama 0.40.19 with an RTX 4060 Ti 16 GB.
+- **Models** (D4): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b`, and `qwen4:35b-iq2s` from step 6.3, on an RTX 4060 Ti 16 GB. Ollama 0.40.19 up to step 4.6, 0.40.26 in step 6.3.
 - **Modes** (D35): `profile`, the compact profile only (`propose_rules`); `tools`, explore the data with tools, then answer (`propose_rules_agent`). Each section names the prompt version.
-- **Repetitions** (D36): 5 seeds (1 to 5) at temperature 0.3, the default configuration: 90 runs per evaluation.
+- **Repetitions** (D36): 5 seeds (1 to 5) at temperature 0.3, the default configuration: 90 runs per evaluation with three models, 120 with four.
 
 **Metrics** (D34, recall corrected by D53)
 - **Recall:** share of the injected cell errors that a proposed rule tells from the original value: the rule flags the cell with the error and does not flag the same cell in the source dataset. A rule that flags nearly every row catches nothing.
@@ -18,7 +18,64 @@ Real measured numbers only. Every evaluation number below comes from a folder in
 
 Every table by model and mode is a macro average over the datasets (D37): for each seed the metrics are averaged over the three datasets, each weighing the same, then mean, sample standard deviation and range are taken over the 5 seeds. The tables by dataset are over the 5 seeds of each combination.
 
-## Current: prompts v2 (step 4.6)
+## Current: four models on Ollama 0.40.26 (step 6.3)
+
+Source: [`eval/results/20261230T091513Z`](../eval/results/20261230T091513Z/summary.md). Same prompts v2, datasets, seeds and settings as step 4.6; what changes is Ollama (0.40.19 → 0.40.26) and the fourth model. `qwen4:35b-iq2s` answers in JSON mode, with no schema, the others with the schema (D61). 120 runs, about 30 minutes.
+
+### By model and mode
+
+| Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Valid at 1st attempt | Tokens per run | Seconds per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.5:9b` | profile | 0.60 ± 0.07 | 0.55–0.70 | 0.35 | 100% | 3,493 | 16.4 |
+| `qwen3.5:9b` | tools | 0.60 ± 0.09 | 0.48–0.68 | 0.24 | 100% | 12,371 | 25.8 |
+| `gemma4:12b` | profile | 0.56 ± 0.04 | 0.52–0.62 | 0.12 | 100% | 3,418 | 9.1 |
+| `gemma4:12b` | tools | 0.56 ± 0.04 | 0.52–0.63 | 0.08 | 100% | 21,489 | 17.6 |
+| `llama3.1:8b` | profile | 0.46 ± 0.11 | 0.36–0.59 | 0.26 | 100% | 2,953 | 9.8 |
+| `llama3.1:8b` | tools | 0.26 ± 0.08 | 0.15–0.35 | 0.18 | 87% | 7,107 | 16.7 |
+| `qwen4:35b-iq2s` | profile | 0.74 ± 0.03 | 0.68–0.77 | 0.19 | 100% | 3,231 | 7.0 |
+| `qwen4:35b-iq2s` | tools | 0.90 ± 0.05 | 0.82–0.97 | 0.22 | 100% | 9,999 | 12.1 |
+
+### By dataset, model and mode
+
+| Dataset | Model | Mode | Recall (mean ± std) | Recall range | False alarm rate | Tokens per run | Seconds per run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| penguins | `qwen3.5:9b` | profile | 0.82 ± 0.06 | 0.76–0.88 | 0.39 | 3,086 | 16.0 |
+| penguins | `qwen3.5:9b` | tools | 0.80 ± 0.16 | 0.56–0.92 | 0.25 | 14,815 | 19.6 |
+| adult | `qwen3.5:9b` | profile | 0.72 ± 0.11 | 0.60–0.80 | 0.38 | 4,079 | 20.8 |
+| adult | `qwen3.5:9b` | tools | 0.84 ± 0.17 | 0.60–1.00 | 0.24 | 11,458 | 37.6 |
+| online_retail | `qwen3.5:9b` | profile | 0.25 ± 0.20 | 0.00–0.42 | 0.28 | 3,315 | 12.5 |
+| online_retail | `qwen3.5:9b` | tools | 0.15 ± 0.11 | 0.08–0.33 | 0.22 | 10,841 | 20.3 |
+| penguins | `gemma4:12b` | profile | 0.66 ± 0.04 | 0.60–0.68 | 0.00 | 2,876 | 7.3 |
+| penguins | `gemma4:12b` | tools | 0.81 ± 0.07 | 0.76–0.92 | 0.00 | 26,881 | 23.3 |
+| adult | `gemma4:12b` | profile | 0.59 ± 0.09 | 0.55–0.75 | 0.06 | 4,042 | 11.6 |
+| adult | `gemma4:12b` | tools | 0.60 ± 0.07 | 0.55–0.68 | 0.05 | 25,917 | 16.7 |
+| online_retail | `gemma4:12b` | profile | 0.42 ± 0.00 | 0.42–0.42 | 0.31 | 3,335 | 8.3 |
+| online_retail | `gemma4:12b` | tools | 0.28 ± 0.18 | 0.17–0.58 | 0.21 | 11,668 | 12.8 |
+| penguins | `llama3.1:8b` | profile | 0.59 ± 0.07 | 0.52–0.64 | 0.25 | 2,574 | 7.7 |
+| penguins | `llama3.1:8b` | tools | 0.14 ± 0.09 | 0.00–0.20 | 0.12 | 6,325 | 11.5 |
+| adult | `llama3.1:8b` | profile | 0.41 ± 0.23 | 0.12–0.64 | 0.17 | 3,433 | 12.6 |
+| adult | `llama3.1:8b` | tools | 0.28 ± 0.26 | 0.00–0.55 | 0.07 | 8,343 | 28.6 |
+| online_retail | `llama3.1:8b` | profile | 0.36 ± 0.24 | 0.00–0.58 | 0.35 | 2,851 | 9.1 |
+| online_retail | `llama3.1:8b` | tools | 0.35 ± 0.13 | 0.25–0.49 | 0.31 | 6,654 | 10.0 |
+| penguins | `qwen4:35b-iq2s` | profile | 1.00 ± 0.00 | 1.00–1.00 | 0.31 | 2,696 | 4.9 |
+| penguins | `qwen4:35b-iq2s` | tools | 1.00 ± 0.00 | 1.00–1.00 | 0.22 | 11,079 | 10.2 |
+| adult | `qwen4:35b-iq2s` | profile | 0.92 ± 0.11 | 0.80–1.00 | 0.06 | 3,896 | 11.0 |
+| adult | `qwen4:35b-iq2s` | tools | 0.96 ± 0.09 | 0.80–1.00 | 0.08 | 9,882 | 16.2 |
+| online_retail | `qwen4:35b-iq2s` | profile | 0.30 ± 0.11 | 0.25–0.50 | 0.19 | 3,100 | 5.1 |
+| online_retail | `qwen4:35b-iq2s` | tools | 0.73 ± 0.11 | 0.67–0.91 | 0.36 | 9,037 | 9.9 |
+
+### What the numbers say
+
+- **`qwen4:35b-iq2s` finds the most errors:** 0.90 with tools and 0.74 without. With tools its worst seed (0.82) is above the best seed of every other model (0.70). Without tools its range (0.68–0.77) overlaps only with the best seed of `qwen3.5:9b` (0.70).
+- **It is the first model for which tools pay off:** 0.74 → 0.90, with ranges that do not overlap, for 3.1 times the tokens and 5 more seconds per run. Almost all the gain is on Online Retail (0.30 → 0.73): with tools it lists the valid countries in every run and catches all the unexpected ones, without tools it never does.
+- **It is also the fastest without tools** (7.0 s per run) and, with tools, faster than any other model with tools (12.1 s).
+- **JSON mode costs nothing here:** all its 30 runs gave a valid answer at the first attempt, with no schema.
+- **`gemma4:12b` still raises the fewest false alarms** (0.12 and 0.08, against 0.19 and 0.22). Many of those of `qwen4:35b-iq2s` with tools are `not_null` rules on columns with nulls in the source, such as the measurements of Penguins: the rate is an upper bound (D34).
+- **What it still misses:** with tools, the wrong formats of `InvoiceNo` (0.60 of them caught), the null `StockCode` (0.60), the out-of-range `CustomerID` (0.73) and the null `education` of Adult (0.80). In 2 runs of 5 on Online Retail it wrote `[A-Z]{1}\d{6}` for `InvoiceNo`, a letter that is there only in cancellations: the rule flags 98% of the source rows.
+- **The new Ollama does not change the picture for the old models:** `gemma4:12b` and `llama3.1:8b` have the same recall and tokens as on 0.40.19, up to rounding; `qwen3.5:9b` goes from 0.63 to 0.60 in both modes, with overlapping ranges.
+- **Limits:** the datasets are public and well known, so a model may have seen them in training, and a newer one more likely. The prompts were written on the misses of the older models (D38).
+
+## Previous: prompts v2 on Ollama 0.40.19 (step 4.6)
 
 Source: [`eval/results/20261206T135603Z`](../eval/results/20261206T135603Z/summary.md). Prompts `propose_rules/v2` and `propose_rules_agent/v2` (D38), everything else as in step 4.4.
 

@@ -1,6 +1,6 @@
 """Runtime settings, read from environment variables or a git-ignored ``.env``.
 
-Every variable has the ``DQ_`` prefix, for example ``DQ_MODEL=gemma4:12b``. The
+Every variable has the ``DQ_`` prefix, for example ``DQ_NUM_CTX=16384``. The
 defaults below are listed in ``.env.example``. Values are validated when the
 settings are loaded, so a wrong value fails at start-up, not in the middle of a run.
 """
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
         description="Base URL of the Ollama server.",
     )
     model: str = Field(
-        default="qwen3.5:9b", min_length=1, description="Ollama model name."
+        default="qwen4:35b-iq2s", min_length=1, description="Ollama model name."
     )
     request_timeout_s: float = Field(
         default=300,
@@ -50,6 +50,12 @@ class Settings(BaseSettings):
         default=False,
         description="Let reasoning models think before answering. llama3.1 does "
         "not support it.",
+    )
+    json_mode_models: list[str] = Field(
+        default=["qwen4:35b-iq2s"],
+        description="Models asked for plain JSON instead of the JSON schema of the "
+        "answer, because Ollama sorts the properties of their schema (D61). "
+        "Pydantic validates the answer of every model.",
     )
     num_ctx: int = Field(
         default=8192,

@@ -14,10 +14,10 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** none, the roadmap is complete (phases 0-5)
-- **Last completed step:** 5.8
-- **Next step:** none planned. A general code review in four blocks is done: metrics (D53, D54), LLM (D55, D56), API and container (D57, D58), the rest (D59).
-- **Open notes:** none.
+- **Current phase:** 6, environment update and move to qwen4
+- **Last completed step:** 6.5
+- **Next step:** 6.6. Phases 0-5 and a general code review (D53-D59) are done.
+- **Open notes:** phase 7 (semicolon CSV files) is planned, on its own branch after the pull request of phase 6.
 
 ## How to work with me
 
@@ -49,9 +49,9 @@ The project is first of all a **learning** exercise: in an interview I must be a
 
 ## Development machine
 
-- **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM, NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
+- **Desktop PC:** Intel Core i7-12700K (12 cores, 20 threads), 32 GB RAM (24 GB for WSL2, D60), NVIDIA RTX 4060 Ti with 16 GB VRAM, 1 TB NVMe SSD.
 - **System:** Windows; development and Ollama in WSL2; PyCharm as IDE; `.venv` virtual environment managed by uv.
-- **Models:** pick models that fit entirely in 16 GB of VRAM (roughly up to 12-14 billion quantized parameters) and that support tool calling in Ollama.
+- **Models:** pick models that Ollama runs on 16 GB of VRAM and that support tool calling. `qwen4:35b-iq2s` is 25 GB on disk: about 13 GB go to the GPU, the rest is mapped from the file (D60).
 - **Watch out for:** LF line endings (`.gitattributes`); project and data on the WSL2 filesystem, not under `C:\`.
 
 ## Stack
@@ -63,7 +63,7 @@ Once a choice is made, replace the alternatives with the chosen tool and its ver
 | Language | Python 3.12 | decided |
 | Environment and dependencies | uv 0.13 (`.venv`, `uv.lock`) | decided |
 | Profiling and rule execution | Polars 2.2.0 (fastexcel 0.21.0 only in `make data`) | decided |
-| LLM | Ollama 0.40.19 (CUDA): `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` (baseline); temperature 0.3, fixed seed | decided |
+| LLM | Ollama 0.40.26 (CUDA): `qwen4:35b-iq2s` (JSON mode, installed by `make qwen4`), the only model in use since D64; `qwen3.5:9b`, `gemma4:12b`, `llama3.1:8b` only in the committed evaluations; temperature 0.3, fixed seed | decided |
 | LLM client | `ollama` 0.6.4 Python library | decided |
 | Configuration | pydantic-settings 2.16.3 (`DQ_` environment variables, `.env`) | decided |
 | Validation | Pydantic 2.14.4 | decided |
@@ -104,6 +104,7 @@ Add a new type only after discussing it with me.
 `Makefile` targets (run `make` alone to list them):
 
 - `make setup`: `uv sync` and install the pre-commit hooks
+- `make qwen4`: download `qwen4:35b-iq2s` from Hugging Face into `models/qwen4/` (25.5 GB, resumable, SHA-256 verified) and create it in the local Ollama; `make qwen4-download` only downloads it, for Docker
 - `make data`: download the public datasets into `data/raw/`, verify their checksums and convert Excel files and the headerless Adult CSV to Parquet
 - `make inject`: write the datasets with injected errors and the list of every error into `eval/data/` (needs `make data`); update `eval/injected.json`
 - `uv run python -m dq_copilot.profiling FILE [--null-values NA] [--out PATH]`: write the compact JSON profile the LLM reads
@@ -113,10 +114,10 @@ Add a new type only after discussing it with me.
 - `make test`: unit tests, no LLM calls
 - `make coverage`: unit tests with branch coverage and the missing lines (no threshold)
 - `make record`: record real LLM answers into `tests/fixtures/llm/` for the replay tests (needs Ollama and `make data`; run it after changing a prompt version, a view, a schema or a tool; `--tasks` records only some tasks)
-- `make eval`: ask every model for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
+- `make eval`: ask the model (or those of `--models`) for rules on every dataset with injected errors, with and without tools, into a new `eval/results/<timestamp>/`, then score them (needs Ollama and `make inject`; real LLM calls). `--models`, `--modes`, `--datasets` on `python -m dq_copilot.evaluation.generate` run a part of the grid; `--repeats N` (default 5) sets the repetitions, with seeds from `DQ_SEED`
 - `make score EVAL_OUT=eval/results/<timestamp>`: compute the metrics of saved runs again, no LLM call; writes `scores.jsonl` and the tables of `summary.md` in the folder
 - `make api`: run the API locally on `API_HOST`:`API_PORT` (default 127.0.0.1:8000), docs at `/docs`; endpoints `/health`, `/profile`, `/suggest-rules`, `/check`
-- `make compose-up-gpu` / `make compose-up`: build and start the API and Ollama in Docker Compose, Ollama on the NVIDIA GPU or on the CPU; the first run pulls `DQ_MODEL` into the `ollama_models` volume. `make compose-down` stops them and keeps the volume
+- `make compose-up-gpu` / `make compose-up`: build and start the API and Ollama in Docker Compose, Ollama on the NVIDIA GPU or on the CPU; the first run needs `make qwen4-download` and creates the model in the `ollama_models` volume. `make compose-down` stops them and keeps the volume
 - Single test: `uv run pytest tests/path/test_file.py::test_name`
 
 ## Repository layout
@@ -136,6 +137,8 @@ data/
   sources.toml dataset manifest: URL, SHA-256, license
   raw/         downloaded files (git-ignored)
 prompts/       versioned prompts
+models/qwen4/  Modelfile and checksums of qwen4; its GGUF files are git-ignored
+scripts/       qwen4.sh: download and create the model
 logs/          JSONL log of every LLM call (content git-ignored)
 examples/rules/ JSON rule files for the demo datasets, hand-written or proposed by the LLM
 examples/reports/ sample report of the README

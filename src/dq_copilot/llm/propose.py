@@ -1,7 +1,8 @@
 """Ask the LLM to propose data quality rules for a dataset profile.
 
 The prompt explains the rule catalog; the JSON schema of ``RuleSet`` is sent as
-Ollama structured output, so the model can only write JSON of that shape. The
+Ollama structured output, so the model can only write JSON of that shape (any
+JSON for the models in JSON mode, D61). The
 schema cannot express every check (``min <= max``, a regex that compiles, a
 column that exists), so every rule is also validated by the Pydantic models.
 

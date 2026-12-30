@@ -118,12 +118,14 @@ def test_profile_of_a_parquet_file(settings: Settings) -> None:
     assert response.json()["row_count"] == 2
 
 
-def test_suggest_rules_with_the_profile_by_default(settings: Settings) -> None:
+def test_suggest_rules_with_the_profile_only(settings: Settings) -> None:
     fake = FakeOllama(RULES)
     client = client_for(settings, fake)
 
     response = client.post(
-        "/suggest-rules", files=dataset(), data={"null_values": "NA"}
+        "/suggest-rules",
+        files=dataset(),
+        data={"null_values": "NA", "mode": "profile"},
     )
 
     assert response.status_code == 200
@@ -139,11 +141,11 @@ def test_suggest_rules_with_the_profile_by_default(settings: Settings) -> None:
     assert record.outcome == "valid"
 
 
-def test_suggest_rules_with_tools(settings: Settings) -> None:
+def test_suggest_rules_with_tools_by_default(settings: Settings) -> None:
     fake = FakeOllama(RULES)
     client = client_for(settings, fake)
 
-    response = client.post("/suggest-rules", files=dataset(), data={"mode": "tools"})
+    response = client.post("/suggest-rules", files=dataset())
 
     assert response.status_code == 200
     body = response.json()
@@ -410,7 +412,7 @@ def test_suggest_rules_reports_the_rules_it_rejected(settings: Settings) -> None
     fake = FakeOllama(answer)
     client = client_for(settings, fake)
 
-    response = client.post("/suggest-rules", files=dataset())
+    response = client.post("/suggest-rules", files=dataset(), data={"mode": "profile"})
 
     assert response.status_code == 200
     body = response.json()
