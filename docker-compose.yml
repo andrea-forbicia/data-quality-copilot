@@ -40,6 +40,8 @@ services:
     environment:
       # Overrides the localhost URL of .env: inside Compose Ollama is a service.
       DQ_OLLAMA_URL: http://ollama:11434
+      # The same model that ollama-pull pulls, also when it is set in the shell.
+      DQ_MODEL: ${DQ_MODEL:-qwen4:35b-iq2s}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:

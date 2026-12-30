@@ -17,7 +17,7 @@ Update this section at the end of every session.
 - **Current phase:** 6, environment update and move to qwen4
 - **Last completed step:** 6.4
 - **Next step:** 6.5 (first: the default mode of `/suggest-rules`). Phases 0-5 and a general code review (D53-D59) are done.
-- **Open notes:** none.
+- **Open notes:** `qwen4:35b-iq2s` is not in the Ollama registry, so `ollama pull` and the default of Docker Compose fail on a clean machine. It was built with `ollama create` from the two files `UD-IQ2_S` of `unsloth/Qwen4-35B-A3B-GGUF` (Hugging Face, same SHA-256). Decide how to distribute it before merging `feat/qwen4-default`.
 
 ## How to work with me
 
