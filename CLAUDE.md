@@ -14,9 +14,9 @@ Skills to demonstrate: validated structured output, tool calling, evaluation and
 
 Update this section at the end of every session.
 
-- **Current phase:** none, the roadmap is complete (phases 0-5)
+- **Current phase:** 6, environment update and move to qwen4
 - **Last completed step:** 5.8
-- **Next step:** none planned. A general code review in four blocks is done: metrics (D53, D54), LLM (D55, D56), API and container (D57, D58), the rest (D59).
+- **Next step:** 6.1. Phases 0-5 and a general code review (D53-D59) are done.
 - **Open notes:** none.
 
 ## How to work with me
