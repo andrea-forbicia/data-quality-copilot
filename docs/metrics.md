@@ -66,7 +66,7 @@ Source: [`eval/results/20261230T091513Z`](../eval/results/20261230T091513Z/summa
 
 ### What the numbers say
 
-- **`qwen4:35b-iq2s` finds the most errors:** 0.90 with tools and 0.74 without. With tools its worst seed (0.82) is above the best seed of every other combination (0.70). Without tools its range (0.68–0.77) overlaps only with the best seed of `qwen3.5:9b` (0.70).
+- **`qwen4:35b-iq2s` finds the most errors:** 0.90 with tools and 0.74 without. With tools its worst seed (0.82) is above the best seed of every other model (0.70). Without tools its range (0.68–0.77) overlaps only with the best seed of `qwen3.5:9b` (0.70).
 - **It is the first model for which tools pay off:** 0.74 → 0.90, with ranges that do not overlap, for 3.1 times the tokens and 5 more seconds per run. Almost all the gain is on Online Retail (0.30 → 0.73): with tools it lists the valid countries in every run and catches all the unexpected ones, without tools it never does.
 - **It is also the fastest without tools** (7.0 s per run) and, with tools, faster than any other model with tools (12.1 s).
 - **JSON mode costs nothing here:** all its 30 runs gave a valid answer at the first attempt, with no schema.
